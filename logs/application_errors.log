@@ -1,0 +1,9 @@
+2026-12-16 14:37:03 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-16 14:37:22 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-16 14:37:22 | ERROR    | bellone.application | NotificationWorker | Error while sending email 'Pump plc connection lost': HTTPSConnectionPool(host='l94nyfvaf3.execute-api.ap-south-1.amazonaws.com', port=443): Max retries exceeded with url: /v1/device_update_status (Caused by NameResolutionError("HTTPSConnection(host='l94nyfvaf3.execute-api.ap-south-1.amazonaws.com', port=443): Failed to resolve 'l94nyfvaf3.execute-api.ap-south-1.amazonaws.com' ([Errno 11001] getaddrinfo failed)"))
+2026-12-16 14:37:25 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-16 14:37:26 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-16 14:37:26 | ERROR    | bellone.application | MainThread | Another Bellone instance is already running (lock: C:\Vishal\bellone_s2_code\local_database\bellone.lock); exiting.
+2026-12-16 14:37:46 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-16 14:39:05 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-16 14:42:48 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'

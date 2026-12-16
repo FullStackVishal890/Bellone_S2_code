@@ -2,19 +2,25 @@
 Centralized multi-file logging configuration for Bellone (Screen 3).
 
 Creates a dedicated `logs/` directory with rotating log files for each major
-application component:
-    - logs/application.log : Startup, shutdown, general execution, worker status
-    - logs/plc.log         : PLC connections, reads, errors, reconnections
-    - logs/mqtt.log        : MQTT connections, pub/sub events, errors, reconnects
-    - logs/sqlite.log      : Local SQLite inserts, locks, errors, maintenance
-    - logs/cloud_sync.log  : 5-minute sync runs, uploads, retries, cloud errors
-    - logs/error.log       : ERROR and CRITICAL logs (with tracebacks) from all components
+application component and dedicated error logs:
+    - logs/application.log        : Startup, shutdown, general execution, worker status
+    - logs/plc.log                : PLC connections, reads, errors, reconnections
+    - logs/mqtt.log               : MQTT connections, pub/sub events, errors, reconnects
+    - logs/sqlite.log             : Local SQLite inserts, locks, errors, maintenance
+    - logs/cloud_sync.log         : 5-minute sync runs, cloud DB operations, retries
+    - logs/error.log              : Combined ERROR/CRITICAL logs from all components
+    - logs/application_errors.log : Application ERROR/CRITICAL logs
+    - logs/database_errors.log    : SQLite & Cloud MySQL ERROR/CRITICAL logs
+    - logs/mqtt_errors.log        : MQTT ERROR/CRITICAL logs
+    - logs/plc_errors.log         : PLC ERROR/CRITICAL logs
+    - logs/unexpected_errors.log  : Unhandled / unexpected exceptions across threads
 """
 
 import logging
 from logging.handlers import RotatingFileHandler
 import os
 import re
+import sys
 import threading
 
 PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -81,8 +87,8 @@ def setup_logging(
     file_level: int = logging.DEBUG,
 ) -> None:
     """
-    Configure all Bellone component loggers and shared error.log handler.
-    Safe to call multiple times; idempotent unless logs_dir changes.
+    Configure all Bellone component loggers, combined error.log, and
+    per-subsystem error log files. Safe to call multiple times.
     """
     global LOGS_DIR, _INITIALIZED
 
@@ -98,6 +104,15 @@ def setup_logging(
         # Shared error handler captures ERROR and CRITICAL from every bellone.* logger
         error_handler = _create_rotating_handler("error.log", logging.ERROR, formatter)
 
+        # Shared dedicated error handlers per subsystem
+        app_error_handler = _create_rotating_handler("application_errors.log", logging.ERROR, formatter)
+        db_error_handler = _create_rotating_handler("database_errors.log", logging.ERROR, formatter)
+        mqtt_error_handler = _create_rotating_handler("mqtt_errors.log", logging.ERROR, formatter)
+        plc_error_handler = _create_rotating_handler("plc_errors.log", logging.ERROR, formatter)
+        unexpected_error_handler = _create_rotating_handler(
+            "unexpected_errors.log", logging.ERROR, formatter
+        )
+
         # Console handler for operator visibility
         console_handler = logging.StreamHandler()
         console_handler.setLevel(console_level)
@@ -105,14 +120,18 @@ def setup_logging(
         console_handler.addFilter(SensitiveDataFilter())
 
         component_map = {
-            "bellone.application": "application.log",
-            "bellone.plc": "plc.log",
-            "bellone.mqtt": "mqtt.log",
-            "bellone.sqlite": "sqlite.log",
-            "bellone.cloud_sync": "cloud_sync.log",
+            "bellone.application": ("application.log", app_error_handler),
+            "bellone.plc": ("plc.log", plc_error_handler),
+            "bellone.mqtt": ("mqtt.log", mqtt_error_handler),
+            "bellone.sqlite": ("sqlite.log", db_error_handler),
+            "bellone.cloud_sync": ("cloud_sync.log", db_error_handler),
+            "bellone.database": ("cloud_sync.log", db_error_handler),
+            "bellone.unexpected": ("unexpected_errors.log", None),
         }
 
-        for logger_name, log_filename in component_map.items():
+        component_handlers: dict[str, RotatingFileHandler] = {}
+
+        for logger_name, (log_filename, subsystem_err_handler) in component_map.items():
             logger = logging.getLogger(logger_name)
             logger.setLevel(file_level)
             # Prevent duplicate propagation to root logger
@@ -121,15 +140,23 @@ def setup_logging(
             # Clear existing handlers if re-initializing (e.g. in tests)
             for existing in list(logger.handlers):
                 try:
-                    existing.close()
+                    if isinstance(existing, RotatingFileHandler):
+                        existing.close()
                 except Exception:
                     pass
                 logger.removeHandler(existing)
 
-            component_handler = _create_rotating_handler(
-                log_filename, file_level, formatter
-            )
-            logger.addHandler(component_handler)
+            if logger_name == "bellone.unexpected":
+                logger.addHandler(unexpected_error_handler)
+            else:
+                if log_filename not in component_handlers:
+                    component_handlers[log_filename] = _create_rotating_handler(
+                        log_filename, file_level, formatter
+                    )
+                logger.addHandler(component_handlers[log_filename])
+                if subsystem_err_handler is not None:
+                    logger.addHandler(subsystem_err_handler)
+
             logger.addHandler(error_handler)
             logger.addHandler(console_handler)
 
@@ -139,9 +166,55 @@ def setup_logging(
 def get_logger(component: str) -> logging.Logger:
     """
     Return the logger for a Bellone component:
-    'application', 'plc', 'mqtt', 'sqlite', or 'cloud_sync'.
+    'application', 'plc', 'mqtt', 'sqlite', 'cloud_sync', 'database', or 'unexpected'.
     """
     if not _INITIALIZED:
         setup_logging()
     name = component if component.startswith("bellone.") else f"bellone.{component}"
     return logging.getLogger(name)
+
+
+_HOOKS_INSTALLED = False
+
+
+def install_global_exception_hooks() -> None:
+    """
+    Route uncaught main-thread and background-thread exceptions to
+    logs/unexpected_errors.log and logs/error.log with full tracebacks.
+    """
+    global _HOOKS_INSTALLED
+    if _HOOKS_INSTALLED:
+        return
+
+    unexpected_log = get_logger("unexpected")
+    prev_sys_hook = sys.excepthook
+
+    def _handle_sys_exception(exc_type, exc_value, exc_traceback):
+        if issubclass(exc_type, KeyboardInterrupt):
+            prev_sys_hook(exc_type, exc_value, exc_traceback)
+            return
+        unexpected_log.critical(
+            f"Uncaught main-thread exception ({exc_type.__name__}): {exc_value}",
+            exc_info=(exc_type, exc_value, exc_traceback),
+        )
+        prev_sys_hook(exc_type, exc_value, exc_traceback)
+
+    sys.excepthook = _handle_sys_exception
+
+    if hasattr(threading, "excepthook"):
+        prev_thread_hook = threading.excepthook
+
+        def _handle_thread_exception(args):
+            if issubclass(args.exc_type, SystemExit):
+                return
+            thread_name = getattr(args.thread, "name", "UnknownThread")
+            unexpected_log.critical(
+                f"Uncaught exception in thread '{thread_name}' "
+                f"({args.exc_type.__name__}): {args.exc_value}",
+                exc_info=(args.exc_type, args.exc_value, args.exc_traceback),
+            )
+            prev_thread_hook(args)
+
+        threading.excepthook = _handle_thread_exception
+
+    _HOOKS_INSTALLED = True

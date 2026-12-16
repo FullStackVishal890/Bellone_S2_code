@@ -7,6 +7,7 @@
   },
   "database": {
     "host": "claypot-db-instance.ci3ywfy1btrn.ap-south-1.rds.amazonaws.com",
+    "port": 3306,
     "user": "claypot_db_user",
     "password": "CHANGE_ME",
     "database": "bellona_db"

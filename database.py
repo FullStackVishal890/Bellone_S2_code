@@ -24,27 +24,43 @@ from local_sqlite import get_sqlite_store
 from logger_config import get_logger
 
 sync_log = get_logger("cloud_sync")
+db_log = get_logger("database")
 app_log = get_logger("application")
 
 # Default connection/query timeouts (seconds) so network drops do not hang threads
 DEFAULT_CONNECT_TIMEOUT = 10
+QUERY_RETRY_ATTEMPTS = 2
+QUERY_RETRY_BASE_DELAY = 0.5
 
 
 def get_cloud_conn_params() -> dict:
     """
     Build MySQL connection parameters from config.json['database'] and/or env vars.
-    Returns an empty dict if host/user/database are missing.
+    Returns an empty dict if host/user/database are missing or placeholders.
     """
     cfg = gvl.config.get("database") if isinstance(gvl.config, dict) else {}
     cfg = cfg if isinstance(cfg, dict) else {}
 
-    host = os.environ.get("BELLONE_DB_HOST") or cfg.get("host", "")
-    user = os.environ.get("BELLONE_DB_USER") or cfg.get("user", "")
-    password = os.environ.get("BELLONE_DB_PASSWORD") or cfg.get("password", "")
-    database = os.environ.get("BELLONE_DB_NAME") or cfg.get("database", "")
-    port = int(os.environ.get("BELLONE_DB_PORT") or cfg.get("port", 3306))
+    host = (os.environ.get("BELLONE_DB_HOST") or cfg.get("host", "")).strip()
+    user = (os.environ.get("BELLONE_DB_USER") or cfg.get("user", "")).strip()
+    password = (
+        os.environ.get("BELLONE_DB_PASSWORD")
+        if os.environ.get("BELLONE_DB_PASSWORD") is not None
+        else cfg.get("password", "")
+    )
+    database = (os.environ.get("BELLONE_DB_NAME") or cfg.get("database", "")).strip()
+    raw_port = os.environ.get("BELLONE_DB_PORT") or cfg.get("port", 3306)
+    try:
+        port = int(raw_port)
+    except (TypeError, ValueError):
+        db_log.error(f"Invalid database port ({raw_port!r}); falling back to 3306.")
+        port = 3306
 
-    if not (host and user and database):
+    is_placeholder = getattr(gvl, "is_placeholder_value", lambda v: not bool(str(v or "").strip()))
+    if not (host and user and database) or is_placeholder(host) or is_placeholder(password):
+        db_log.warning(
+            "Cloud database configuration is missing or still uses placeholder credentials."
+        )
         return {}
 
     return {
@@ -98,19 +114,20 @@ def connect_with_retry(
         except MySQLError as err:
             last_err = err
             if err.errno == 1040:
-                sync_log.warning(
+                db_log.error(
                     f"Cloud MySQL too many connections (1040) on attempt {attempt}/{max_retries}. "
                     f"Waiting {delay:.1f}s..."
                 )
             else:
-                sync_log.warning(
+                db_log.error(
                     f"Cloud MySQL connection attempt {attempt}/{max_retries} failed "
                     f"(errno={err.errno}): {err.msg}"
                 )
         except Exception as exc:
             last_err = exc
-            sync_log.warning(
-                f"Unexpected cloud connection error on attempt {attempt}/{max_retries}: {exc}"
+            db_log.error(
+                f"Unexpected cloud connection error on attempt {attempt}/{max_retries}: {exc}",
+                exc_info=True,
             )
 
         if attempt < max_retries:
@@ -131,6 +148,11 @@ def _is_transient_mysql_error(err: MySQLError) -> bool:
     # 1040: too many connections, 1205: lock wait timeout, 1213: deadlock,
     # 2003/2006/2013/2055: lost connection / server gone away
     return err.errno in {1040, 1205, 1213, 2003, 2006, 2013, 2055}
+
+
+def _is_retryable_query_lock_error(err: MySQLError) -> bool:
+    """Return True if a single query can be retried inline (lock timeout / deadlock)."""
+    return err.errno in {1205, 1213}
 
 
 def _sync_rows_individually(
@@ -166,55 +188,80 @@ def _sync_rows_individually(
                 break
 
             local_id = int(row["id"])
-            try:
-                exists_params, insert_params = row_to_params_fn(row)
+            row_done = False
 
-                # Idempotency check: prevent duplicate cloud rows if edge crashed after commit
-                cursor.execute(exists_sql, exists_params)
-                already_exists = cursor.fetchone() is not None
+            for q_attempt in range(1, QUERY_RETRY_ATTEMPTS + 2):
+                try:
+                    exists_params, insert_params = row_to_params_fn(row)
 
-                if already_exists:
-                    sync_log.debug(
-                        f"Skipping duplicate {table_label} local_id={local_id} (already in cloud)."
-                    )
+                    # Idempotency check: prevent duplicate cloud rows if edge crashed after commit
+                    cursor.execute(exists_sql, exists_params)
+                    already_exists = cursor.fetchone() is not None
+
+                    if already_exists:
+                        sync_log.debug(
+                            f"Skipping duplicate {table_label} local_id={local_id} (already in cloud)."
+                        )
+                        succeeded_ids.append(local_id)
+                        row_done = True
+                        break
+
+                    cursor.execute(insert_sql, insert_params)
+                    conn.commit()
                     succeeded_ids.append(local_id)
-                    continue
-
-                cursor.execute(insert_sql, insert_params)
-                conn.commit()
-                succeeded_ids.append(local_id)
-
-            except MySQLError as err:
-                try:
-                    conn.rollback()
-                except Exception:
-                    pass
-                err_msg = f"MySQL error {err.errno}: {err.msg}"
-                failed_items.append((local_id, err_msg))
-                sync_log.error(
-                    f"Failed syncing {table_label} local_id={local_id}: {err_msg}"
-                )
-                if _is_transient_mysql_error(err):
-                    connection_healthy = False
+                    row_done = True
                     break
-            except Exception as exc:
-                try:
-                    conn.rollback()
-                except Exception:
-                    pass
-                err_msg = f"Unexpected error: {exc}"
-                failed_items.append((local_id, err_msg))
-                sync_log.error(
-                    f"Failed syncing {table_label} local_id={local_id}: {err_msg}",
-                    exc_info=True,
-                )
+
+                except MySQLError as err:
+                    try:
+                        conn.rollback()
+                    except Exception:
+                        pass
+
+                    if _is_retryable_query_lock_error(err) and q_attempt <= QUERY_RETRY_ATTEMPTS:
+                        delay = QUERY_RETRY_BASE_DELAY * (2 ** (q_attempt - 1))
+                        db_log.warning(
+                            f"Transient MySQL lock/deadlock ({err.errno}) syncing {table_label} "
+                            f"local_id={local_id} (attempt {q_attempt}/{QUERY_RETRY_ATTEMPTS}); "
+                            f"retrying in {delay:.1f}s..."
+                        )
+                        if stop_event:
+                            if stop_event.wait(delay):
+                                break
+                        else:
+                            time.sleep(delay)
+                        continue
+
+                    err_msg = f"MySQL error {err.errno}: {err.msg}"
+                    failed_items.append((local_id, err_msg))
+                    db_log.error(
+                        f"Failed syncing {table_label} local_id={local_id}: {err_msg}"
+                    )
+                    if _is_transient_mysql_error(err):
+                        connection_healthy = False
+                    break
+                except Exception as exc:
+                    try:
+                        conn.rollback()
+                    except Exception:
+                        pass
+                    err_msg = f"Unexpected error: {exc}"
+                    failed_items.append((local_id, err_msg))
+                    db_log.error(
+                        f"Failed syncing {table_label} local_id={local_id}: {err_msg}",
+                        exc_info=True,
+                    )
+                    break
+
+            if not row_done and not connection_healthy:
+                break
 
     except (ConnectionError, ValueError, InterruptedError) as exc:
         connection_healthy = False
-        sync_log.warning(f"Cloud sync paused for {table_label}: {exc}")
+        db_log.error(f"Cloud sync paused for {table_label}: {exc}")
     except Exception as exc:
         connection_healthy = False
-        sync_log.error(
+        db_log.error(
             f"Unexpected cloud sync connection error for {table_label}: {exc}",
             exc_info=True,
         )

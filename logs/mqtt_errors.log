@@ -1,0 +1,1 @@
+2026-12-16 14:37:22 | ERROR    | bellone.mqtt | MainThread | MQTT broker host/port missing or placeholder ('':8883); MQTT disabled until configured.

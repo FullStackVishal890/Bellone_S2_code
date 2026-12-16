@@ -1,3 +1,84 @@
 2026-12-16 13:54:12 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
 2026-12-16 13:54:47 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
 2026-12-16 14:00:36 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-16 14:05:41 | ERROR    | bellone.plc | MainThread | Unable to connect to controller 5.103.234.244.1.1: Failed to open port on AMS router.
+Traceback (most recent call last):
+  File "C:\Vishal\bellone_s2_code\plc.py", line 107, in check_controller_availability
+    test_conn.open()
+    ~~~~~~~~~~~~~~^^
+  File "C:\Users\user\AppData\Roaming\Python\Python314\site-packages\pyads\connection.py", line 196, in open
+    self._port = adsPortOpenEx()
+                 ~~~~~~~~~~~~~^^
+  File "C:\Users\user\AppData\Roaming\Python\Python314\site-packages\pyads\pyads_ex.py", line 436, in adsPortOpenEx
+    raise RuntimeError("Failed to open port on AMS router.")
+RuntimeError: Failed to open port on AMS router.
+2026-12-16 14:05:51 | ERROR    | bellone.plc | MainThread | Unable to connect to controller 5.103.234.244.1.1: Failed to open port on AMS router.
+Traceback (most recent call last):
+  File "C:\Vishal\bellone_s2_code\plc.py", line 107, in check_controller_availability
+    test_conn.open()
+    ~~~~~~~~~~~~~~^^
+  File "C:\Users\user\AppData\Roaming\Python\Python314\site-packages\pyads\connection.py", line 196, in open
+    self._port = adsPortOpenEx()
+                 ~~~~~~~~~~~~~^^
+  File "C:\Users\user\AppData\Roaming\Python\Python314\site-packages\pyads\pyads_ex.py", line 436, in adsPortOpenEx
+    raise RuntimeError("Failed to open port on AMS router.")
+RuntimeError: Failed to open port on AMS router.
+2026-12-16 14:32:28 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-16 14:37:03 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-16 14:37:22 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-16 14:37:22 | ERROR    | bellone.mqtt | MainThread | MQTT broker host/port missing or placeholder ('':8883); MQTT disabled until configured.
+2026-12-16 14:37:22 | ERROR    | bellone.plc | MainThread | Failed opening ADS connection to PLC 5.140.131.40.1.1:851 (attempt #1, next retry in 5.0s): Failed to open port on AMS router.
+Traceback (most recent call last):
+  File "C:\Vishal\bellone_s2_code\plc.py", line 89, in get_connection
+    conn.open()
+    ~~~~~~~~~^^
+  File "C:\Users\user\AppData\Roaming\Python\Python314\site-packages\pyads\connection.py", line 196, in open
+    self._port = adsPortOpenEx()
+                 ~~~~~~~~~~~~~^^
+  File "C:\Users\user\AppData\Roaming\Python\Python314\site-packages\pyads\pyads_ex.py", line 436, in adsPortOpenEx
+    raise RuntimeError("Failed to open port on AMS router.")
+RuntimeError: Failed to open port on AMS router.
+2026-12-16 14:37:22 | ERROR    | bellone.plc | MainThread | Error in tank PLC connection: Failed to open port on AMS router.
+2026-12-16 14:37:22 | ERROR    | bellone.plc | MainThread | Failed opening ADS connection to PLC 5.103.234.244.1.1:851 (attempt #1, next retry in 5.0s): Failed to open port on AMS router.
+Traceback (most recent call last):
+  File "C:\Vishal\bellone_s2_code\plc.py", line 89, in get_connection
+    conn.open()
+    ~~~~~~~~~^^
+  File "C:\Users\user\AppData\Roaming\Python\Python314\site-packages\pyads\connection.py", line 196, in open
+    self._port = adsPortOpenEx()
+                 ~~~~~~~~~~~~~^^
+  File "C:\Users\user\AppData\Roaming\Python\Python314\site-packages\pyads\pyads_ex.py", line 436, in adsPortOpenEx
+    raise RuntimeError("Failed to open port on AMS router.")
+RuntimeError: Failed to open port on AMS router.
+2026-12-16 14:37:22 | ERROR    | bellone.plc | MainThread | Cannot connect to controller LIFT-AND-OVERHEAD-TANK-CX (5.103.234.244.1.1): Failed to open port on AMS router.
+2026-12-16 14:37:22 | ERROR    | bellone.plc | MainThread | Failed opening ADS connection to PLC 5.132.94.203.1.1:851 (attempt #1, next retry in 5.0s): Failed to open port on AMS router.
+Traceback (most recent call last):
+  File "C:\Vishal\bellone_s2_code\plc.py", line 89, in get_connection
+    conn.open()
+    ~~~~~~~~~^^
+  File "C:\Users\user\AppData\Roaming\Python\Python314\site-packages\pyads\connection.py", line 196, in open
+    self._port = adsPortOpenEx()
+                 ~~~~~~~~~~~~~^^
+  File "C:\Users\user\AppData\Roaming\Python\Python314\site-packages\pyads\pyads_ex.py", line 436, in adsPortOpenEx
+    raise RuntimeError("Failed to open port on AMS router.")
+RuntimeError: Failed to open port on AMS router.
+2026-12-16 14:37:22 | ERROR    | bellone.plc | MainThread | Cannot connect to controller FIRE-FIGHTING-PUMPS-SYSTEM-CX (5.132.94.203.1.1): Failed to open port on AMS router.
+2026-12-16 14:37:22 | ERROR    | bellone.plc | MainThread | Failed opening ADS connection to PLC 5.103.234.128.1.1:851 (attempt #1, next retry in 5.0s): Failed to open port on AMS router.
+Traceback (most recent call last):
+  File "C:\Vishal\bellone_s2_code\plc.py", line 89, in get_connection
+    conn.open()
+    ~~~~~~~~~^^
+  File "C:\Users\user\AppData\Roaming\Python\Python314\site-packages\pyads\connection.py", line 196, in open
+    self._port = adsPortOpenEx()
+                 ~~~~~~~~~~~~~^^
+  File "C:\Users\user\AppData\Roaming\Python\Python314\site-packages\pyads\pyads_ex.py", line 436, in adsPortOpenEx
+    raise RuntimeError("Failed to open port on AMS router.")
+RuntimeError: Failed to open port on AMS router.
+2026-12-16 14:37:22 | ERROR    | bellone.plc | MainThread | Cannot connect to controller DIESEL-PUMP-FUEL-LEVEL-CX (5.103.234.128.1.1): Failed to open port on AMS router.
+2026-12-16 14:37:22 | ERROR    | bellone.application | NotificationWorker | Error while sending email 'Pump plc connection lost': HTTPSConnectionPool(host='l94nyfvaf3.execute-api.ap-south-1.amazonaws.com', port=443): Max retries exceeded with url: /v1/device_update_status (Caused by NameResolutionError("HTTPSConnection(host='l94nyfvaf3.execute-api.ap-south-1.amazonaws.com', port=443): Failed to resolve 'l94nyfvaf3.execute-api.ap-south-1.amazonaws.com' ([Errno 11001] getaddrinfo failed)"))
+2026-12-16 14:37:25 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-16 14:37:26 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-16 14:37:26 | ERROR    | bellone.application | MainThread | Another Bellone instance is already running (lock: C:\Vishal\bellone_s2_code\local_database\bellone.lock); exiting.
+2026-12-16 14:37:46 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-16 14:39:05 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-16 14:42:48 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'

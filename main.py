@@ -21,22 +21,31 @@ import queue
 import signal
 import sys
 import threading
+import time
 
 import pyads
 
 import cloud_sync
 import gvl
 import local_sqlite
-from logger_config import get_logger, setup_logging
+from logger_config import get_logger, install_global_exception_hooks, setup_logging
 import mqtt_service as mqtt
 import plc
 import web_service as ws
 
 setup_logging()
+install_global_exception_hooks()
 app_log = get_logger("application")
 plc_log = get_logger("plc")
+unexpected_log = get_logger("unexpected")
 
 PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
+LOCK_FILE_PATH = os.path.join(PROJECT_DIR, "local_database", "bellone.lock")
+HEARTBEAT_FILE_PATH = os.path.join(PROJECT_DIR, "local_database", "heartbeat.json")
+
+EXIT_OK = 0
+EXIT_CRASH = 1
+EXIT_ALREADY_RUNNING = 3
 TELEGRAM_DIR = os.path.join(PROJECT_DIR, "..", "telegram")
 if TELEGRAM_DIR not in sys.path:
     sys.path.append(TELEGRAM_DIR)
@@ -132,6 +141,9 @@ class NotificationWorker:
         self._thread.start()
         app_log.info("NotificationWorker started.")
 
+    def is_running(self) -> bool:
+        return bool(self._thread and self._thread.is_alive())
+
     def stop(self, timeout: float = 5.0) -> None:
         self._stop_event.set()
         try:
@@ -151,21 +163,26 @@ class NotificationWorker:
     def _run(self) -> None:
         while not self._stop_event.is_set() or not self._queue.empty():
             try:
-                item = self._queue.get(timeout=1.0)
-            except queue.Empty:
-                continue
+                try:
+                    item = self._queue.get(timeout=1.0)
+                except queue.Empty:
+                    continue
 
-            if item is None:
-                self._queue.task_done()
-                break
+                if item is None:
+                    self._queue.task_done()
+                    break
 
-            task_fn, args, kwargs = item
-            try:
-                task_fn(*args, **kwargs)
+                task_fn, args, kwargs = item
+                try:
+                    task_fn(*args, **kwargs)
+                except Exception as exc:
+                    app_log.error(f"Error in NotificationWorker task: {exc}", exc_info=True)
+                finally:
+                    self._queue.task_done()
             except Exception as exc:
-                app_log.error(f"Error in NotificationWorker task: {exc}", exc_info=True)
-            finally:
-                self._queue.task_done()
+                unexpected_log.error(
+                    f"Unexpected error in NotificationWorker loop: {exc}", exc_info=True
+                )
 
 
 def _notify_comm_or_sensor_error(
@@ -270,20 +287,142 @@ def _get_tank_label(plc_var_name: str, fallback: str) -> str:
     return mapping.get(plc_var_name, fallback)
 
 
+class SingleInstanceLock:
+    """
+    Cross-platform OS file lock preventing duplicate Bellone processes.
+    OS automatically releases the lock even if the process crashes abruptly.
+    """
+
+    def __init__(self, lock_path: str = LOCK_FILE_PATH):
+        self.lock_path = lock_path
+        self._fp = None
+
+    def acquire(self) -> bool:
+        parent = os.path.dirname(os.path.abspath(self.lock_path))
+        os.makedirs(parent, exist_ok=True)
+        fp = open(self.lock_path, "a+", encoding="utf-8")
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                fp.seek(0)
+                msvcrt.locking(fp.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(fp.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+            fp.seek(0)
+            fp.truncate()
+            fp.write(f"{os.getpid()}\n")
+            fp.flush()
+            self._fp = fp
+            return True
+        except OSError:
+            try:
+                fp.close()
+            except OSError:
+                pass
+            return False
+
+    def release(self) -> None:
+        if self._fp is None:
+            return
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                self._fp.seek(0)
+                msvcrt.locking(self._fp.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(self._fp.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            pass
+        finally:
+            try:
+                self._fp.close()
+            except OSError:
+                pass
+            self._fp = None
+
+
+def write_heartbeat(status: str = "running", heartbeat_path: str = HEARTBEAT_FILE_PATH) -> None:
+    """Write periodic heartbeat metadata for cloud container / process healthchecks."""
+    try:
+        parent = os.path.dirname(os.path.abspath(heartbeat_path))
+        os.makedirs(parent, exist_ok=True)
+        payload = {
+            "pid": os.getpid(),
+            "status": status,
+            "timestamp": time.time(),
+            "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "mqtt_connected": mqtt.is_connected(),
+        }
+        tmp_path = f"{heartbeat_path}.tmp"
+        with open(tmp_path, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh)
+        os.replace(tmp_path, heartbeat_path)
+    except Exception as exc:
+        app_log.debug(f"Could not write heartbeat file: {exc}")
+
+
+def check_heartbeat_health(
+    max_age_seconds: float = 60.0, heartbeat_path: str = HEARTBEAT_FILE_PATH
+) -> bool:
+    """Return True if heartbeat.json exists and was updated within max_age_seconds."""
+    try:
+        with open(heartbeat_path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        age = time.time() - float(data.get("timestamp", 0.0))
+        return data.get("status") != "stopped" and age <= max_age_seconds
+    except Exception:
+        return False
+
+
+def ensure_workers_healthy(
+    stop_event: threading.Event,
+    notifier: NotificationWorker,
+    sync_service: cloud_sync.CloudSyncService | None = None,
+) -> None:
+    """Restart critical background threads if any stopped unexpectedly."""
+    if stop_event.is_set():
+        return
+    if notifier is not None and not notifier.is_running():
+        unexpected_log.error("NotificationWorker stopped unexpectedly; restarting.")
+        notifier.start()
+    if sync_service is not None and not sync_service.is_running():
+        unexpected_log.error("CloudSyncWorker stopped unexpectedly; restarting.")
+        sync_service.start()
+    try:
+        mqtt.ensure_connected()
+    except Exception as exc:
+        unexpected_log.error(f"Error checking MQTT health in watchdog: {exc}", exc_info=True)
+
+
 def data_retrieval_repeater(
     stop_event: threading.Event,
     plc_manager: plc.PLCConnectionManager,
     sqlite_store: local_sqlite.LocalSQLiteStore,
     notifier: NotificationWorker,
+    sync_service: cloud_sync.CloudSyncService | None = None,
 ) -> None:
     """Main 1-second PLC polling and local SQLite persistence loop."""
     db_written = False
     connection_lost_mailsend = False
+    iteration_count = 0
 
     app_log.info("Starting Bellone Screen 3 main PLC polling loop.")
 
     while not stop_event.is_set():
         try:
+            iteration_count += 1
+            if iteration_count == 1 or iteration_count % 10 == 0:
+                write_heartbeat("polling")
+            if iteration_count % 30 == 0:
+                ensure_workers_healthy(stop_event, notifier, sync_service)
+
             dt = datetime.now()
             formatted_time = dt.strftime("%a, %d %B %Y")
             formatted_hr_min = dt.strftime("%I:%M %p")
@@ -302,6 +441,8 @@ def data_retrieval_repeater(
                     plc_manager.get_connection(TANK_UNDERGROUND_NET_ID)
                     tank_plc_ok = True
                     connection_lost_mailsend = False
+                except plc.PLCReconnectBackoffError as exc:
+                    plc_log.debug(f"Tank PLC reconnect cooling down: {exc}")
                 except Exception as exc:
                     plc_log.error(f"Error in tank PLC connection: {exc}")
                     plc_manager.invalidate_connection(TANK_OVERHEAD_NET_ID)
@@ -335,6 +476,11 @@ def data_retrieval_repeater(
                     net_id = controller["controller_net_id"]
                     try:
                         plc_manager.get_connection(net_id)
+                    except plc.PLCReconnectBackoffError as exc:
+                        plc_log.debug(
+                            f"Controller {controller.get('controller_name')} ({net_id}): {exc}"
+                        )
+                        continue
                     except Exception as exc:
                         plc_log.error(
                             f"Cannot connect to controller {controller.get('controller_name')} "
@@ -544,16 +690,40 @@ def data_retrieval_repeater(
             app_log.error(
                 f"Unexpected error in main PLC loop iteration: {exc}", exc_info=True
             )
+            unexpected_log.error(
+                f"Unexpected error in main PLC loop iteration: {exc}", exc_info=True
+            )
 
         stop_event.wait(1.0)
 
 
-def main() -> None:
+def _heartbeat_loop(
+    stop_event: threading.Event,
+    notifier: NotificationWorker,
+    sync_service: cloud_sync.CloudSyncService,
+) -> None:
+    """Keep heartbeat fresh and workers alive even while waiting on PLC startup."""
+    while not stop_event.is_set():
+        write_heartbeat("running")
+        ensure_workers_healthy(stop_event, notifier, sync_service)
+        if stop_event.wait(15.0):
+            break
+
+
+def main() -> int:
+    instance_lock = SingleInstanceLock()
+    if not instance_lock.acquire():
+        app_log.error(
+            f"Another Bellone instance is already running (lock: {LOCK_FILE_PATH}); exiting."
+        )
+        return EXIT_ALREADY_RUNNING
+
     app_log.info("====================================================")
     app_log.info("Bellone Screen 3 Edge Application starting...")
     app_log.info("====================================================")
 
     stop_event = threading.Event()
+    exit_code = EXIT_OK
 
     def _handle_shutdown_signal(signum, frame):
         app_log.info(f"Received signal {signum}; initiating graceful shutdown...")
@@ -565,21 +735,36 @@ def main() -> None:
         except (ValueError, AttributeError):
             pass
 
-    sqlite_store = local_sqlite.get_sqlite_store()
-    pending_at_start = sqlite_store.get_pending_counts()
-    app_log.info(f"Pending local SQLite records at startup: {pending_at_start}")
-
-    plc_manager = plc.PLCConnectionManager(port=gvl.controller_port)
-    notifier = NotificationWorker()
-    sync_service = cloud_sync.CloudSyncService(
-        sqlite_store=sqlite_store,
-        sync_interval_seconds=cloud_sync.DEFAULT_SYNC_INTERVAL_SECONDS,
-    )
+    sqlite_store = None
+    plc_manager = None
+    notifier = None
+    sync_service = None
 
     try:
+        sqlite_store = local_sqlite.get_sqlite_store()
+        pending_at_start = sqlite_store.get_pending_counts()
+        app_log.info(f"Pending local SQLite records at startup: {pending_at_start}")
+
+        plc.configure_local_ams()
+        plc_manager = plc.PLCConnectionManager(port=gvl.controller_port)
+        notifier = NotificationWorker()
+        sync_service = cloud_sync.CloudSyncService(
+            sqlite_store=sqlite_store,
+            sync_interval_seconds=cloud_sync.DEFAULT_SYNC_INTERVAL_SECONDS,
+        )
+
         notifier.start()
         sync_service.start()
         mqtt.connect()
+        write_heartbeat("starting")
+
+        watchdog_thread = threading.Thread(
+            target=_heartbeat_loop,
+            args=(stop_event, notifier, sync_service),
+            name="HealthWatchdog",
+            daemon=True,
+        )
+        watchdog_thread.start()
 
         if plc.check_controller_availability(stop_event=stop_event):
             data_retrieval_repeater(
@@ -587,21 +772,37 @@ def main() -> None:
                 plc_manager=plc_manager,
                 sqlite_store=sqlite_store,
                 notifier=notifier,
+                sync_service=sync_service,
             )
     except KeyboardInterrupt:
         app_log.info("KeyboardInterrupt received; shutting down...")
         stop_event.set()
+        exit_code = EXIT_OK
     except Exception as exc:
         app_log.critical(f"Fatal unhandled exception in main(): {exc}", exc_info=True)
+        unexpected_log.critical(f"Fatal unhandled exception in main(): {exc}", exc_info=True)
+        exit_code = EXIT_CRASH
     finally:
         stop_event.set()
-        sync_service.stop(timeout=10.0)
-        notifier.stop(timeout=5.0)
-        plc_manager.close_all()
-        mqtt.disconnect()
-        sqlite_store.run_wal_checkpoint()
-        app_log.info("Bellone Screen 3 Edge Application stopped cleanly.")
+        write_heartbeat("stopped")
+        for label, fn in (
+            ("CloudSyncWorker", lambda: sync_service.stop(timeout=10.0) if sync_service else None),
+            ("NotificationWorker", lambda: notifier.stop(timeout=5.0) if notifier else None),
+            ("PLC connections", lambda: plc_manager.close_all() if plc_manager else None),
+            ("MQTT client", mqtt.disconnect),
+            ("SQLite WAL checkpoint", lambda: sqlite_store.run_wal_checkpoint() if sqlite_store else None),
+            ("Instance lock", instance_lock.release),
+        ):
+            try:
+                fn()
+            except Exception as exc:
+                app_log.error(f"Error during shutdown cleanup ({label}): {exc}", exc_info=True)
+        app_log.info(f"Bellone Screen 3 Edge Application stopped cleanly (exit_code={exit_code}).")
+
+    return exit_code
 
 
 if __name__ == "__main__":
-    main()
+    if "--healthcheck" in sys.argv:
+        sys.exit(0 if check_heartbeat_health() else 1)
+    sys.exit(main())
