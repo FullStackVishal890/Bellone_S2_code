@@ -82,3 +82,28 @@ RuntimeError: Failed to open port on AMS router.
 2026-12-16 14:37:46 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
 2026-12-16 14:39:05 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
 2026-12-16 14:42:48 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-16 14:56:09 | ERROR    | bellone.mqtt | MainThread | MQTT broker host/port missing or placeholder ('PUT_BROKER_URL_HERE':1883); MQTT disabled until configured.
+2026-12-16 14:56:09 | ERROR    | bellone.plc | MainThread | Unable to connect to controller 5.103.234.244.1.1: Failed to open port on AMS router.
+Traceback (most recent call last):
+  File "C:\Vishal\bellone_s2_code\plc.py", line 194, in check_controller_availability
+    test_conn.open()
+    ~~~~~~~~~~~~~~^^
+  File "C:\Users\user\AppData\Roaming\Python\Python314\site-packages\pyads\connection.py", line 196, in open
+    self._port = adsPortOpenEx()
+                 ~~~~~~~~~~~~~^^
+  File "C:\Users\user\AppData\Roaming\Python\Python314\site-packages\pyads\pyads_ex.py", line 436, in adsPortOpenEx
+    raise RuntimeError("Failed to open port on AMS router.")
+RuntimeError: Failed to open port on AMS router.
+2026-12-16 14:56:19 | ERROR    | bellone.plc | MainThread | Unable to connect to controller 5.103.234.244.1.1: Failed to open port on AMS router.
+2026-12-16 14:56:32 | ERROR    | bellone.mqtt | MainThread | MQTT broker host/port missing or placeholder ('PUT_BROKER_URL_HERE':1883); MQTT disabled until configured.
+2026-12-16 14:56:32 | ERROR    | bellone.plc | MainThread | Unable to connect to controller 5.103.234.244.1.1: Failed to open port on AMS router.
+Traceback (most recent call last):
+  File "C:\Vishal\bellone_s2_code\plc.py", line 194, in check_controller_availability
+    test_conn.open()
+    ~~~~~~~~~~~~~~^^
+  File "C:\Users\user\AppData\Roaming\Python\Python314\site-packages\pyads\connection.py", line 196, in open
+    self._port = adsPortOpenEx()
+                 ~~~~~~~~~~~~~^^
+  File "C:\Users\user\AppData\Roaming\Python\Python314\site-packages\pyads\pyads_ex.py", line 436, in adsPortOpenEx
+    raise RuntimeError("Failed to open port on AMS router.")
+RuntimeError: Failed to open port on AMS router.

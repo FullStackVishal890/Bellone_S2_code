@@ -54,3 +54,23 @@
 2026-12-16 14:42:48 | WARNING  | bellone.application | MainThread | config.json not found in ['C:\\Vishal\\config.json', 'C:\\Vishal\\bellone_s2_code\\config.json']. Using environment variables / defaults if available.
 2026-12-16 14:42:48 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url (''). Set BELLONE_MQTT_HOST or update config.json.
 2026-12-16 14:42:49 | WARNING  | bellone.application | MainThread | Telegram module not available (No module named 'telegram_send_message'); Telegram alerts will be skipped.
+2026-12-16 14:56:09 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url ('PUT_BROKER_URL_HERE'). Set BELLONE_MQTT_HOST or update config.json.
+2026-12-16 14:56:09 | WARNING  | bellone.application | MainThread | Telegram module not available (No module named 'telegram_send_message'); Telegram alerts will be skipped.
+2026-12-16 14:56:09 | INFO     | bellone.application | MainThread | ====================================================
+2026-12-16 14:56:09 | INFO     | bellone.application | MainThread | Bellone Screen 3 Edge Application starting...
+2026-12-16 14:56:09 | INFO     | bellone.application | MainThread | ====================================================
+2026-12-16 14:56:09 | INFO     | bellone.application | MainThread | Pending local SQLite records at startup: {'pump_records': 0, 'diesel_fuel_records': 0, 'alert_records': 0}
+2026-12-16 14:56:09 | INFO     | bellone.application | MainThread | NotificationWorker started.
+2026-12-16 14:56:26 | INFO     | bellone.application | MainThread | Received signal 2; initiating graceful shutdown...
+2026-12-16 14:56:26 | INFO     | bellone.application | MainThread | NotificationWorker stopped.
+2026-12-16 14:56:26 | INFO     | bellone.application | MainThread | Bellone Screen 3 Edge Application stopped cleanly (exit_code=0).
+2026-12-16 14:56:32 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url ('PUT_BROKER_URL_HERE'). Set BELLONE_MQTT_HOST or update config.json.
+2026-12-16 14:56:32 | WARNING  | bellone.application | MainThread | Telegram module not available (No module named 'telegram_send_message'); Telegram alerts will be skipped.
+2026-12-16 14:56:32 | INFO     | bellone.application | MainThread | ====================================================
+2026-12-16 14:56:32 | INFO     | bellone.application | MainThread | Bellone Screen 3 Edge Application starting...
+2026-12-16 14:56:32 | INFO     | bellone.application | MainThread | ====================================================
+2026-12-16 14:56:32 | INFO     | bellone.application | MainThread | Pending local SQLite records at startup: {'pump_records': 0, 'diesel_fuel_records': 0, 'alert_records': 0}
+2026-12-16 14:56:32 | INFO     | bellone.application | MainThread | NotificationWorker started.
+2026-12-16 14:56:40 | INFO     | bellone.application | MainThread | Received signal 2; initiating graceful shutdown...
+2026-12-16 14:56:40 | INFO     | bellone.application | MainThread | NotificationWorker stopped.
+2026-12-16 14:56:40 | INFO     | bellone.application | MainThread | Bellone Screen 3 Edge Application stopped cleanly (exit_code=0).

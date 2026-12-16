@@ -8,3 +8,7 @@
 2026-12-16 14:06:01 | INFO     | bellone.mqtt | MainThread | MQTT client disconnected and loop stopped.
 2026-12-16 14:37:22 | ERROR    | bellone.mqtt | MainThread | MQTT broker host/port missing or placeholder ('':8883); MQTT disabled until configured.
 2026-12-16 14:37:22 | WARNING  | bellone.mqtt | MainThread | MQTT not connected; skipping publish to 'bellonapumps'.
+2026-12-16 14:56:09 | ERROR    | bellone.mqtt | MainThread | MQTT broker host/port missing or placeholder ('PUT_BROKER_URL_HERE':1883); MQTT disabled until configured.
+2026-12-16 14:56:26 | INFO     | bellone.mqtt | MainThread | MQTT client disconnected and loop stopped.
+2026-12-16 14:56:32 | ERROR    | bellone.mqtt | MainThread | MQTT broker host/port missing or placeholder ('PUT_BROKER_URL_HERE':1883); MQTT disabled until configured.
+2026-12-16 14:56:40 | INFO     | bellone.mqtt | MainThread | MQTT client disconnected and loop stopped.
