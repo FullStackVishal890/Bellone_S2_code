@@ -1,0 +1,14 @@
+{
+  "mqtt": {
+    "server_url": "your-mqtt-broker-host",
+    "port": 8883,
+    "user": "your-mqtt-username",
+    "pass": "your-mqtt-password"
+  },
+  "database": {
+    "host": "claypot-db-instance.ci3ywfy1btrn.ap-south-1.rds.amazonaws.com",
+    "user": "claypot_db_user",
+    "password": "CHANGE_ME",
+    "database": "bellona_db"
+  }
+}

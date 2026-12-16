@@ -1,23 +1,18 @@
 import json
 import pyads
 import os
+from logger_config import get_logger
+
+_app_log = get_logger("application")
+
 client_id = 15
-location_id=7
-zone_id=11
-zone_name=''
+location_id = 7
+zone_id = 11
+zone_name = ''
 
 #controller_net_id="5.103.235.210.1.1"
 controller_port = 851 # use 801 for tc2, use 851 for tc3
 plc_val_prefix = '.' # use . for tc2, use .GVL for tc3
-
-# mqtt_broker_details = {
-#     'server_url' : 'mqtt://fortuitous-optician.cloudmqtt.com',
-#     'user' : 'geopcxoy',
-#     'pass' : 'osn07Rx4Eu-C',
-#     'port' : 1883,
-#     'ssl_port' : 8883,
-#     'websockets_port' : 443
-# }
 
 # Current project directory
 PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -25,22 +20,56 @@ PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
 # Parent directory where config.json is located
 PARENT_DIR = os.path.dirname(PROJECT_DIR)
 
-# External config.json path
-CONFIG_JSON_PATH = os.path.join(PARENT_DIR, "config.json")
+# External config.json search paths (parent folder first for Bellone compatibility, then project folder)
+CONFIG_SEARCH_PATHS = [
+    os.path.join(PARENT_DIR, "config.json"),
+    os.path.join(PROJECT_DIR, "config.json"),
+]
+CONFIG_JSON_PATH = CONFIG_SEARCH_PATHS[0]
 
 
-# Load configuration
-with open(CONFIG_JSON_PATH, "r") as file:
-    config = json.load(file)
+def load_external_config():
+    """
+    Safely load external config.json without crashing at import time.
+    Returns a dict with 'mqtt' and 'database' sections if available.
+    """
+    global CONFIG_JSON_PATH
+    for candidate_path in CONFIG_SEARCH_PATHS:
+        if os.path.isfile(candidate_path):
+            CONFIG_JSON_PATH = candidate_path
+            try:
+                with open(candidate_path, "r", encoding="utf-8") as file:
+                    loaded = json.load(file)
+                if isinstance(loaded, dict):
+                    return loaded
+                _app_log.error(f"Invalid config format in {candidate_path}: expected JSON object.")
+            except (OSError, json.JSONDecodeError) as exc:
+                _app_log.error(f"Failed to read config.json at {candidate_path}: {exc}")
+            return {}
+    _app_log.warning(
+        f"config.json not found in {CONFIG_SEARCH_PATHS}. "
+        "Using environment variables / defaults if available."
+    )
+    return {}
 
+
+config = load_external_config()
 
 # ============================================================
 # MQTT CONFIGURATION
 # ============================================================
 
-mqtt_broker_details = config["mqtt"]
+mqtt_broker_details = config.get("mqtt") or {
+    "server_url": os.environ.get("BELLONE_MQTT_HOST", ""),
+    "port": int(os.environ.get("BELLONE_MQTT_PORT", "8883")),
+    "user": os.environ.get("BELLONE_MQTT_USER", ""),
+    "pass": os.environ.get("BELLONE_MQTT_PASS", ""),
+}
 
-print("✅ MQTT configuration loaded successfully")
+if mqtt_broker_details.get("server_url"):
+    _app_log.info("MQTT configuration loaded successfully.")
+else:
+    _app_log.warning("MQTT configuration is incomplete (server_url missing).")
 
 email_details = {
     'url' : 'https://l94nyfvaf3.execute-api.ap-south-1.amazonaws.com/v1/device_update_status',

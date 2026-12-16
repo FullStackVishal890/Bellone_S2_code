@@ -1,0 +1,9 @@
+2026-12-16 13:54:12 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-16 13:54:12 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete (server_url missing).
+2026-12-16 13:54:12 | WARNING  | bellone.application | MainThread | Telegram module not available (No module named 'telegram_send_message'); Telegram alerts will be skipped.
+2026-12-16 13:54:47 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-16 13:54:47 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete (server_url missing).
+2026-12-16 13:54:47 | WARNING  | bellone.application | MainThread | Telegram module not available (No module named 'telegram_send_message'); Telegram alerts will be skipped.
+2026-12-16 14:00:36 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-16 14:00:36 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete (server_url missing).
+2026-12-16 14:00:36 | WARNING  | bellone.application | MainThread | Telegram module not available (No module named 'telegram_send_message'); Telegram alerts will be skipped.

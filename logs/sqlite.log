@@ -1,0 +1,3 @@
+2026-12-16 13:54:55 | INFO     | bellone.sqlite | MainThread | SQLite database initialized at C:\Vishal\bellone_s2_code\local_database\bellone.db
+2026-12-16 13:54:55 | DEBUG    | bellone.sqlite | MainThread | SQLite integrity quick_check passed (ok).
+2026-12-16 13:54:55 | DEBUG    | bellone.sqlite | MainThread | SQLite integrity quick_check passed (ok).
