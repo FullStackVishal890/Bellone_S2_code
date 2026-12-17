@@ -33,6 +33,8 @@ DEFAULT_BACKUP_COUNT = 5
 LOG_FORMAT = "%(asctime)s | %(levelname)-8s | %(name)s | %(threadName)s | %(message)s"
 DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 
+DEFAULT_DEDUP_SECONDS = float(os.environ.get("BELLONE_LOG_DEDUP_SECONDS", "60"))
+
 _INIT_LOCK = threading.Lock()
 _INITIALIZED = False
 
@@ -54,6 +56,46 @@ class SensitiveDataFilter(logging.Filter):
         except Exception:
             pass
         return True
+
+
+class RepeatedErrorFilter(logging.Filter):
+    """Suppress identical repeated WARNING/ERROR/CRITICAL logs within a cooldown window."""
+
+    def __init__(self, cooldown_seconds: float = DEFAULT_DEDUP_SECONDS):
+        super().__init__()
+        self.cooldown_seconds = float(cooldown_seconds)
+        self._lock = threading.Lock()
+        self._seen: dict[tuple[str, int, str], tuple[float, int]] = {}
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if self.cooldown_seconds <= 0 or record.levelno < logging.WARNING:
+            return True
+        try:
+            import time
+
+            msg = str(record.getMessage())
+            key = (record.name, record.levelno, msg)
+            now = time.monotonic()
+            with self._lock:
+                entry = self._seen.get(key)
+                if entry is None:
+                    if len(self._seen) > 500:
+                        self._seen.clear()
+                    self._seen[key] = (now, 0)
+                    return True
+
+                last_logged, suppressed = entry
+                if now - last_logged < self.cooldown_seconds:
+                    self._seen[key] = (last_logged, suppressed + 1)
+                    return False
+
+                self._seen[key] = (now, 0)
+                if suppressed > 0:
+                    record.msg = f"{msg} (repeated {suppressed} more time(s) in last {int(self.cooldown_seconds)}s)"
+                    record.args = ()
+                return True
+        except Exception:
+            return True
 
 
 def _safe_makedirs(path: str) -> None:
@@ -137,7 +179,10 @@ def setup_logging(
             # Prevent duplicate propagation to root logger
             logger.propagate = False
 
-            # Clear existing handlers if re-initializing (e.g. in tests)
+            # Clear existing handlers and filters if re-initializing (e.g. in tests)
+            for existing_filter in list(logger.filters):
+                logger.removeFilter(existing_filter)
+            logger.addFilter(RepeatedErrorFilter())
             for existing in list(logger.handlers):
                 try:
                     if isinstance(existing, RotatingFileHandler):

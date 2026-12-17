@@ -1,32 +1,84 @@
-import pymongo
+"""
+Legacy MongoDB helper (unused in Bellone Screen 3; SQLite in local_sqlite.py is active).
+Updated with logging, timeouts, and error handling so no print() or bare except remains.
+"""
+
 import datetime
+import pymongo
+from logger_config import get_logger
+
+sqlite_log = get_logger("sqlite")
 
 
-def insert_param_record(device_id,device_name,param_id,param_name,value,setpoint_low,setpoint_high,isAlarm):
-    print('inserting record to local DB')
-    myclient = pymongo.MongoClient("mongodb://localhost:27017/")
-    mydb = myclient["octopus"]
-    mycol = mydb["octopus-server-room-monitoring-log"]
+def _get_collection():
+    client = pymongo.MongoClient(
+        "mongodb://localhost:27017/",
+        serverSelectionTimeoutMS=5000,
+        connectTimeoutMS=5000,
+    )
+    db = client["bellona_local"]
+    return client, db["bellona_monitoring_log"]
 
-    dt = datetime.datetime.now()
-    dt = str(dt.year) + "-" + str(dt.month) + "-" + str(dt.day) + " " + str(dt.hour) + ":" + str(dt.minute) + ":" + str(dt.second)
-    mydict = {"device_id" : device_id,"device_name" : device_name, "param_id" : param_id,"param_name" : param_name,"value" : value,"dt" : dt,"setpoint_low" : setpoint_low,"setpoint_high" : setpoint_high,"isAlarm" : isAlarm}
-    x = mycol.insert_one(mydict)
-    print(x.inserted_id)
-    
+
+def insert_param_record(
+    device_id, device_name, param_id, param_name, value, setpoint_low, setpoint_high, isAlarm
+):
+    client = None
+    try:
+        client, mycol = _get_collection()
+        dt = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        mydict = {
+            "device_id": device_id,
+            "device_name": device_name,
+            "param_id": param_id,
+            "param_name": param_name,
+            "value": value,
+            "dt": dt,
+            "setpoint_low": setpoint_low,
+            "setpoint_high": setpoint_high,
+            "isAlarm": isAlarm,
+        }
+        res = mycol.insert_one(mydict)
+        sqlite_log.info(f"Inserted legacy mongo record id={res.inserted_id}")
+        return res.inserted_id
+    except Exception as exc:
+        sqlite_log.error(f"Mongo insert_param_record failed: {exc}", exc_info=True)
+        return None
+    finally:
+        if client is not None:
+            try:
+                client.close()
+            except Exception:
+                pass
+
 
 def get_all_records():
-  myclient = pymongo.MongoClient("mongodb://localhost:27017/")
-  mydb = myclient["octopus"]
-  mycol = mydb["octopus-server-room-monitoring-log"]
-  return mycol.find()
+    client = None
+    try:
+        client, mycol = _get_collection()
+        return list(mycol.find())
+    except Exception as exc:
+        sqlite_log.error(f"Mongo get_all_records failed: {exc}", exc_info=True)
+        return []
+    finally:
+        if client is not None:
+            try:
+                client.close()
+            except Exception:
+                pass
+
 
 def delete_record_by_id(record_id):
-  myclient = pymongo.MongoClient("mongodb://localhost:27017/")
-  mydb = myclient["octopus"]
-  mycol = mydb["octopus-server-room-monitoring-log"]
-  myquery = { "_id": record_id }
-  mycol.delete_one(myquery)
-  print('local record deleted._id:' + str(record_id))
-
-
+    client = None
+    try:
+        client, mycol = _get_collection()
+        mycol.delete_one({"_id": record_id})
+        sqlite_log.info(f"Deleted legacy mongo record id={record_id}")
+    except Exception as exc:
+        sqlite_log.error(f"Mongo delete_record_by_id failed: {exc}", exc_info=True)
+    finally:
+        if client is not None:
+            try:
+                client.close()
+            except Exception:
+                pass

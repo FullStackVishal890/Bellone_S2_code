@@ -46,6 +46,41 @@ HEARTBEAT_FILE_PATH = os.path.join(PROJECT_DIR, "local_database", "heartbeat.jso
 EXIT_OK = 0
 EXIT_CRASH = 1
 EXIT_ALREADY_RUNNING = 3
+
+MAIN_LOOP_HANG_TIMEOUT = float(os.environ.get("BELLONE_HANG_TIMEOUT_SECONDS", "120"))
+_beat_lock = threading.Lock()
+_last_loop_beat = time.monotonic()
+_main_loop_started = threading.Event()
+
+
+def _update_main_loop_beat() -> None:
+    global _last_loop_beat
+    with _beat_lock:
+        _last_loop_beat = time.monotonic()
+
+
+def _get_main_loop_beat() -> float:
+    with _beat_lock:
+        return _last_loop_beat
+
+
+def _flush_all_logs() -> None:
+    import logging
+
+    for name in (
+        "bellone.application",
+        "bellone.plc",
+        "bellone.mqtt",
+        "bellone.sqlite",
+        "bellone.cloud_sync",
+        "bellone.database",
+        "bellone.unexpected",
+    ):
+        for handler in logging.getLogger(name).handlers:
+            try:
+                handler.flush()
+            except Exception:
+                pass
 TELEGRAM_DIR = os.path.join(PROJECT_DIR, "..", "telegram")
 if TELEGRAM_DIR not in sys.path:
     sys.path.append(TELEGRAM_DIR)
@@ -348,8 +383,9 @@ class SingleInstanceLock:
             self._fp = None
 
 
-def write_heartbeat(status: str = "running", heartbeat_path: str = HEARTBEAT_FILE_PATH) -> None:
+def write_heartbeat(status: str = "running", heartbeat_path: str | None = None) -> None:
     """Write periodic heartbeat metadata for cloud container / process healthchecks."""
+    heartbeat_path = heartbeat_path or HEARTBEAT_FILE_PATH
     try:
         parent = os.path.dirname(os.path.abspath(heartbeat_path))
         os.makedirs(parent, exist_ok=True)
@@ -369,9 +405,10 @@ def write_heartbeat(status: str = "running", heartbeat_path: str = HEARTBEAT_FIL
 
 
 def check_heartbeat_health(
-    max_age_seconds: float = 60.0, heartbeat_path: str = HEARTBEAT_FILE_PATH
+    max_age_seconds: float = 60.0, heartbeat_path: str | None = None
 ) -> bool:
     """Return True if heartbeat.json exists and was updated within max_age_seconds."""
+    heartbeat_path = heartbeat_path or HEARTBEAT_FILE_PATH
     try:
         with open(heartbeat_path, "r", encoding="utf-8") as fh:
             data = json.load(fh)
@@ -414,9 +451,12 @@ def data_retrieval_repeater(
     iteration_count = 0
 
     app_log.info("Starting Bellone Screen 3 main PLC polling loop.")
+    _main_loop_started.set()
+    _update_main_loop_beat()
 
     while not stop_event.is_set():
         try:
+            _update_main_loop_beat()
             iteration_count += 1
             if iteration_count == 1 or iteration_count % 10 == 0:
                 write_heartbeat("polling")
@@ -469,11 +509,13 @@ def data_retrieval_repeater(
                     )
                     connection_lost_mailsend = True
 
-                for controller in device_type["controllers"]:
+                for controller in device_type.get("controllers", []):
                     if stop_event.is_set():
                         break
 
-                    net_id = controller["controller_net_id"]
+                    net_id = controller.get("controller_net_id")
+                    if not net_id:
+                        continue
                     try:
                         plc_manager.get_connection(net_id)
                     except plc.PLCReconnectBackoffError as exc:
@@ -488,7 +530,7 @@ def data_retrieval_repeater(
                         )
                         continue
 
-                    for item in controller["items"]:
+                    for item in controller.get("items", []):
                         has_trip_changed = False
                         has_run_changed = False
                         mqtt_item_data = {
@@ -701,10 +743,30 @@ def _heartbeat_loop(
     stop_event: threading.Event,
     notifier: NotificationWorker,
     sync_service: cloud_sync.CloudSyncService,
+    hang_timeout: float = MAIN_LOOP_HANG_TIMEOUT,
+    on_hang=None,
 ) -> None:
-    """Keep heartbeat fresh and workers alive even while waiting on PLC startup."""
+    """Keep heartbeat fresh, restart dead workers, and exit if the main PLC loop hangs."""
     while not stop_event.is_set():
-        write_heartbeat("running")
+        if _main_loop_started.is_set():
+            elapsed = time.monotonic() - _get_main_loop_beat()
+            if elapsed > hang_timeout:
+                msg = (
+                    f"Main PLC polling loop hung (no heartbeat for {elapsed:.1f}s > "
+                    f"{hang_timeout:.1f}s). Exiting for supervisor restart."
+                )
+                app_log.critical(msg)
+                unexpected_log.critical(msg)
+                write_heartbeat("hung")
+                _flush_all_logs()
+                if on_hang is not None:
+                    on_hang(elapsed)
+                    return
+                os._exit(EXIT_CRASH)
+            write_heartbeat("running")
+        else:
+            write_heartbeat("starting")
+
         ensure_workers_healthy(stop_event, notifier, sync_service)
         if stop_event.wait(15.0):
             break

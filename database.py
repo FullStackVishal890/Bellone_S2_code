@@ -27,7 +27,7 @@ sync_log = get_logger("cloud_sync")
 db_log = get_logger("database")
 app_log = get_logger("application")
 
-# Default connection/query timeouts (seconds) so network drops do not hang threads
+# Default connection/socket timeout (seconds) so network drops do not hang threads
 DEFAULT_CONNECT_TIMEOUT = 10
 QUERY_RETRY_ATTEMPTS = 2
 QUERY_RETRY_BASE_DELAY = 0.5

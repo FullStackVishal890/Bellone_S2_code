@@ -436,7 +436,7 @@ class LocalSQLiteStore:
                     f"""
                     SELECT * FROM {table_name}
                     WHERE sync_status = 0
-                    ORDER BY id ASC
+                    ORDER BY CASE WHEN retry_count >= 10 THEN 1 ELSE 0 END ASC, id ASC
                     LIMIT ?;
                     """,
                     (int(limit),),

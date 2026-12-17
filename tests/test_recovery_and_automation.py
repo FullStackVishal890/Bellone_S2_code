@@ -379,3 +379,95 @@ def test_pumps_bat_auto_restart_and_crash_loop_guard(tmp_path):
     )
     assert res_dup.returncode == 3
     assert counter_file.read_text(encoding="utf-8").strip() == "1"
+
+
+def test_repeated_error_filter_prevents_log_flooding():
+    filt = logger_config.RepeatedErrorFilter(cooldown_seconds=0.2)
+    rec1 = logging.LogRecord("bellone.plc", logging.ERROR, "plc.py", 10, "PLC timeout", (), None)
+    rec2 = logging.LogRecord("bellone.plc", logging.ERROR, "plc.py", 10, "PLC timeout", (), None)
+    rec3 = logging.LogRecord("bellone.plc", logging.ERROR, "plc.py", 10, "PLC timeout", (), None)
+
+    assert filt.filter(rec1) is True
+    assert filt.filter(rec2) is False
+    assert filt.filter(rec3) is False
+
+    time.sleep(0.25)
+    rec4 = logging.LogRecord("bellone.plc", logging.ERROR, "plc.py", 10, "PLC timeout", (), None)
+    assert filt.filter(rec4) is True
+    assert "repeated 2 more time(s)" in rec4.getMessage()
+
+
+def test_watchdog_detects_hung_main_loop(isolated_logs_and_db, tmp_path):
+    stop_event = threading.Event()
+    notifier = MagicMock()
+    notifier.is_running.return_value = True
+    sync_service = MagicMock()
+    sync_service.is_running.return_value = True
+
+    hb_file = tmp_path / "heartbeat.json"
+    hung_calls = []
+
+    main._main_loop_started.set()
+    with main._beat_lock:
+        main._last_loop_beat = time.monotonic() - 10.0
+
+    try:
+        with patch.object(main, "HEARTBEAT_FILE_PATH", str(hb_file)), patch.object(
+            main.mqtt, "ensure_connected"
+        ):
+            main._heartbeat_loop(
+                stop_event,
+                notifier,
+                sync_service,
+                hang_timeout=1.0,
+                on_hang=lambda elapsed: hung_calls.append(elapsed),
+            )
+    finally:
+        main._main_loop_started.clear()
+        main._update_main_loop_beat()
+
+    assert len(hung_calls) == 1
+    assert hung_calls[0] > 1.0
+    assert "hung" in hb_file.read_text(encoding="utf-8")
+
+
+def test_poisoned_row_does_not_block_newer_pending_rows(isolated_logs_and_db):
+    store, _, _ = isolated_logs_and_db
+    store.insert_alert_record("Poisoned alert", 1)
+    store.insert_alert_record("Healthy alert", 3)
+
+    for _ in range(10):
+        store.record_sync_failure("alert_records", 1, "Bad data")
+
+    pending = store.get_pending_records("alert_records", limit=10)
+    assert [row["id"] for row in pending] == [2, 1]
+
+
+def test_legacy_local_to_aws_sync_delegates_without_hardcoded_creds():
+    import local_to_aws_data_sync
+
+    with patch("cloud_sync.CloudSyncService") as mock_cls:
+        mock_cls.return_value.sync_once.return_value = {
+            "uploaded": 2,
+            "failed": 0,
+            "cloud_healthy": True,
+        }
+        res = local_to_aws_data_sync.sync_records()
+    assert res["uploaded"] == 2
+    mock_cls.return_value.sync_once.assert_called_once()
+
+
+def test_cloud_conn_params_accepted_by_real_mysql_connector(monkeypatch):
+    monkeypatch.setenv("BELLONE_DB_HOST", "127.0.0.1")
+    monkeypatch.setenv("BELLONE_DB_PORT", "1")
+    monkeypatch.setenv("BELLONE_DB_USER", "test_user")
+    monkeypatch.setenv("BELLONE_DB_PASSWORD", "test_pass")
+    monkeypatch.setenv("BELLONE_DB_NAME", "bellona_db")
+
+    params = database.get_cloud_conn_params()
+    assert params["connection_timeout"] == database.DEFAULT_CONNECT_TIMEOUT
+    params["connection_timeout"] = 1
+
+    # Must raise mysql.connector.Error (connection refused), NOT AttributeError/TypeError
+    with pytest.raises(mysql.connector.Error):
+        mysql.connector.connect(**params)
