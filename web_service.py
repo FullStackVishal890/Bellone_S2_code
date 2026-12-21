@@ -1,85 +1,68 @@
-"""
-HTTP web service helpers for Bellone (Screen 3):
-    - AWS zone data & param data APIs
-    - Email alert API (sendMail)
-    - Blu App service request alerts (Domestic category 291, Flushing category 292)
-
-Adds explicit HTTP timeouts and structured logging so network issues do not hang
-or crash the application.
-"""
-
-import json
-
 import requests
-
+import time
 import gvl
-from logger_config import get_logger
-
-app_log = get_logger("application")
+import json
 
 TEMPERATURE_RECIEPT_URL = "https://l94nyfvaf3.execute-api.ap-south-1.amazonaws.com/v1/receive-temperature-data"
 ZONE_DATA_URL = "https://l94nyfvaf3.execute-api.ap-south-1.amazonaws.com/v1/bms-zone-data"
 PARAM_DATA_SEND_URL = "https://l94nyfvaf3.execute-api.ap-south-1.amazonaws.com/v1/bms-param-data"
-BLU_APP_URL = "https://pay.bluapps.in/api/addnewsr.php"
-BLU_APP_AUTHKEY = "038692fa-25dd-11ee-be56-0242ac120002"
-
-DEFAULT_HTTP_TIMEOUT = 10
 
 
-def get_zone_data() -> bool:
-    app_log.info(
-        f"Connecting to AWS for zone data (client_id={gvl.client_id}, "
-        f"location_id={gvl.location_id}, zone_id={gvl.zone_id})..."
-    )
-    data_json = {
-        "client_id": gvl.client_id,
-        "location_id": gvl.location_id,
-        "zone_id": gvl.zone_id,
-    }
-    try:
-        r = requests.post(
-            url=ZONE_DATA_URL,
-            json=data_json,
-            verify=False,
-            timeout=DEFAULT_HTTP_TIMEOUT,
-        )
-        r.raise_for_status()
-        data = r.json()
-    except requests.RequestException as exc:
-        app_log.error(f"Error fetching zone data from AWS: {exc}")
-        return False
-    except ValueError as exc:
-        app_log.error(f"Invalid JSON received from AWS zone API: {exc}")
+
+
+def get_zone_data():
+    print(f'client ID :  {gvl.client_id}')
+    print(f'Location ID :  {gvl.location_id}')
+    print(f'Zone ID : {gvl.zone_id}')
+    print('')
+    print("Connecting to AWS for zone data...")
+    print('')
+    data_json = {"client_id" : gvl.client_id,"location_id" : gvl.location_id,"zone_id" : gvl.zone_id}
+    # sending post request 
+    r = requests.post(url = ZONE_DATA_URL, json = data_json,verify=False)
+    data = r.json()
+
+    print("...reply recieved from AWS server")
+    print('')
+    if(not 'dataAvailable' in data or not data['dataAvailable']):
+        print('No data is available from the AWS server')
         return False
 
-    if not data.get("dataAvailable"):
-        app_log.warning("No zone data available from the AWS server.")
+    #setting zone name and controller details
+    gvl.zone_name = data['data']['zone_name']
+    gvl.controller_net_id = data['data']['controller_address']
+    # gvl.controller_net_id = '5.103.234.86.1.1'
+    gvl.controller_port = data['data']['controller_port']
+    print('')
+    print(f'Zone Name : {gvl.zone_name}')
+    print(f'Controller AMS NET ID : {gvl.controller_net_id}')
+    print(f'Controller Port : {gvl.controller_port}')
+    print('')
+
+    if(not 'mqttData' in data['data']):
+        print('MQTT Data not available from AWS. Cannot continue without MQTT')
         return False
+    else:
+        print('Setting MQTT Data...')
+        gvl.mqtt_broker_details = data['data']['mqttData']
 
-    zone_payload = data.get("data", {})
-    gvl.zone_name = zone_payload.get("zone_name", "")
-    gvl.controller_net_id = zone_payload.get("controller_address", "")
-    gvl.controller_port = zone_payload.get("controller_port", gvl.controller_port)
-
-    app_log.info(
-        f"Zone loaded: {gvl.zone_name} ({gvl.controller_net_id}:{gvl.controller_port})"
-    )
-
-    if "mqttData" not in zone_payload:
-        app_log.error("MQTT Data not available from AWS.")
+    
+    if(not 'parameter_list' in data['data']):
+        print('Devices and Parameters data (parameter_map) is not available from AWS. Cannot continue without device data')
         return False
-    gvl.mqtt_broker_details = zone_payload["mqttData"]
+    else:
+        print('Setting Device and Parameter data...')
+        gvl.parameter_list = data['data']['parameter_list']
 
-    if "parameter_list" not in zone_payload:
-        app_log.error("parameter_list not available from AWS.")
-        return False
-    gvl.parameter_list = zone_payload["parameter_list"]
+        # print(gvl.parameter_list)
+    
     return True
 
-
-def _send_blu_alert(description: str, category_id: int) -> dict | None:
-    app_log.info(f"Sending alert to Blu App (category_id={category_id}): {description}")
-    send_data = {
+    # print(data)
+def sendBluAlertforDomestic(description):
+    print("Sending alert to Blu App...")
+    print("descccc==",description)
+    sendData = {
         "owntype": "O",
         "building": "Bellona",
         "wing": "",
@@ -87,76 +70,124 @@ def _send_blu_alert(description: str, category_id: int) -> dict | None:
         "name": "Octopus",
         "mobile": "0000000000",
         "email": "octopus-alerts@octopusio.io",
-        "category_id": category_id,
+        "category_id": 291,
         "description": description,
-        "authkey": BLU_APP_AUTHKEY,
+        "authkey": "038692fa-25dd-11ee-be56-0242ac120002"
     }
 
     try:
         response = requests.post(
-            BLU_APP_URL,
+            "https://pay.bluapps.in/api/addnewsr.php",
             headers={"Content-Type": "application/json"},
-            data=json.dumps(send_data),
-            timeout=DEFAULT_HTTP_TIMEOUT,
+            data=json.dumps(sendData),
+            timeout=10
         )
-        response.raise_for_status()
-        app_log.info(f"Blu App response status={response.status_code}: {response.text}")
-        return response.json()
+        print("Raw Blu App response:", response.text)
+
+        return response.json()  # parse and return JSON
+
     except requests.RequestException as err:
-        app_log.error(f"Error sending alert to Blu App: {err}")
+        print("Error sending alert to Blu App:", err)
         return None
+
     except json.JSONDecodeError:
-        app_log.error("Invalid JSON received from Blu App.")
+        print("Invalid JSON received from Blu App.")
+        return None
+
+def sendBluAlertforFlushing(description):
+    print("Sending alert to Blu App...")
+
+    sendData = {
+        "owntype": "O",
+        "building": "Bellona",
+        "wing": "",
+        "unitno": "000",
+        "name": "Octopus",
+        "mobile": "0000000000",
+        "email": "octopus-alerts@octopusio.io",
+        "category_id": 292,
+        "description": description,
+        "authkey": "038692fa-25dd-11ee-be56-0242ac120002"
+    }
+
+    try:
+        response = requests.post(
+            "https://pay.bluapps.in/api/addnewsr.php",
+            headers={"Content-Type": "application/json"},
+            data=json.dumps(sendData),
+            timeout=10
+        )
+        print("Raw Blu App response:", response.text)
+
+        return response.json()  # parse and return JSON
+
+    except requests.RequestException as err:
+        print("Error sending alert to Blu App:", err)
+        return None
+
+    except json.JSONDecodeError:
+        print("Invalid JSON received from Blu App.")
         return None
 
 
-def sendBluAlertforDomestic(description: str) -> dict | None:
-    return _send_blu_alert(description, category_id=291)
 
+def send_param_data(param_id,param_value):
+    print(f'sending data to aws...({param_id},{param_value})')
+    data_json = {"param_id" : param_id, "param_value" : param_value}
+    r = requests.post(url = PARAM_DATA_SEND_URL, json = data_json,headers={'Connection':'close'})
 
-def sendBluAlertforFlushing(description: str) -> dict | None:
-    return _send_blu_alert(description, category_id=292)
+def send_device_type_data(json):
+    print(f'sending data for all devices of a paticular device type to aws...')
+    print(json)
 
+# def sendMail(subject,body,recipients):
+#     data = '{"quantumEmailAlert" : true,"username":"' + gvl.email_details["username"] + '","password" : "' + gvl.email_details["password"] + '","emailSubject" : "' + subject + '","emailBody" : "' + body + '","recipients" : "' + recipients + '"}'
+#     print("send mail called")
+#     try:
+#         # print( gvl.email_details["username"] )
+#         # print(gvl.email_details["password"])
+#         # print("body",body)
+#         print("recipient",recipients)
+#         x=requests.post(gvl.email_details["url"],data=data)
 
-def send_param_data(param_id, param_value) -> bool:
-    app_log.debug(f"Sending param data to AWS ({param_id}, {param_value})")
-    data_json = {"param_id": param_id, "param_value": param_value}
-    try:
-        r = requests.post(
-            url=PARAM_DATA_SEND_URL,
-            json=data_json,
-            headers={"Connection": "close"},
-            timeout=DEFAULT_HTTP_TIMEOUT,
-        )
-        r.raise_for_status()
-        return True
-    except requests.RequestException as exc:
-        app_log.error(f"Error sending param data ({param_id}) to AWS: {exc}")
-        return False
-
-
-def send_device_type_data(payload) -> None:
-    app_log.debug(f"Sending data for device type: {payload}")
-
-
-def sendMail(subject: str, body: str, recipients: str) -> bool:
+#     except:
+#         print("Error while sending email")
+#############################################################
+def sendMail(subject, body, recipients):
     data = {
         "quantumEmailAlert": True,
         "username": gvl.email_details["username"],
         "password": gvl.email_details["password"],
         "emailSubject": subject,
         "emailBody": body,
-        "recipients": recipients,
+        "recipients": recipients
     }
     try:
-        response = requests.post(
-            gvl.email_details["url"],
-            json=data,
-            timeout=DEFAULT_HTTP_TIMEOUT,
-        )
-        response.raise_for_status()
-        app_log.info(f"Email sent successfully: '{subject}'")
-        return True
-    except requests.RequestException as exc:
-        app_log.error(f"Error while sending email '{subject}': {exc}")
-        return False
+        response = requests.post(gvl.email_details["url"], json=data)
+        response.raise_for_status()  # Raise an error for bad HTTP status
+        print("Email sent successfully.")
+    except requests.RequestException as e:
+        print(f"Error while sending email: {e}")
+##################################################
+# def sendMail(subject, body, recipients):
+#     data = {
+#         "quantumEmailAlert": True,
+#         "username": gvl.email_details["username"],
+#         "password": gvl.email_details["password"],
+#         "emailSubject": subject,
+#         "emailBody": body,
+#         "recipients": recipients
+#     }
+    
+#     print("send mail called")
+#     try:
+#         # print(gvl.email_details["username"])
+#         # print(gvl.email_details["password"])
+#         # print("body", body)
+#         print("recipient", recipients)
+#         x = requests.post(gvl.email_details["url"], json=data, headers={'Content-Type': 'application/json'})
+#         print("mail sent successfully!!")
+
+#     except Exception as e:
+#         print("Error while sending email:", e)
+    

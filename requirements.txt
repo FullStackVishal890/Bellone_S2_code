@@ -1,4 +1,0 @@
-pyads>=3.4.0
-paho-mqtt>=2.1.0
-mysql-connector-python>=9.1.0
-requests>=2.32.0

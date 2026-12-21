@@ -1,18 +1,23 @@
 import json
 import pyads
 import os
-from logger_config import get_logger
-
-_app_log = get_logger("application")
-
 client_id = 15
-location_id = 7
-zone_id = 11
-zone_name = ''
+location_id=7
+zone_id=11
+zone_name=''
 
 #controller_net_id="5.103.235.210.1.1"
 controller_port = 851 # use 801 for tc2, use 851 for tc3
 plc_val_prefix = '.' # use . for tc2, use .GVL for tc3
+
+# mqtt_broker_details = {
+#     'server_url' : 'mqtt://fortuitous-optician.cloudmqtt.com',
+#     'user' : 'geopcxoy',
+#     'pass' : 'osn07Rx4Eu-C',
+#     'port' : 1883,
+#     'ssl_port' : 8883,
+#     'websockets_port' : 443
+# }
 
 # Current project directory
 PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -20,149 +25,22 @@ PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
 # Parent directory where config.json is located
 PARENT_DIR = os.path.dirname(PROJECT_DIR)
 
-# External config.json search paths (env override first, then project folder, then parent folder)
-CONFIG_SEARCH_PATHS = [
-    path
-    for path in (
-        os.environ.get("BELLONE_CONFIG_PATH", "").strip(),
-        os.path.join(PROJECT_DIR, "config.json"),
-        os.path.join(PARENT_DIR, "config.json"),
-    )
-    if path
-]
-CONFIG_JSON_PATH = CONFIG_SEARCH_PATHS[0]
-
-_PLACEHOLDER_MARKERS = {
-    "PUT_BROKER_URL_HERE",
-    "PUT_DB_HOST_HERE",
-    "YOUR-MQTT-BROKER-HOST",
-    "YOUR-MQTT-USERNAME",
-    "YOUR-MQTT-PASSWORD",
-    "CHANGE_ME",
-}
+# External config.json path
+CONFIG_JSON_PATH = os.path.join(PARENT_DIR, "config.json")
 
 
-def is_placeholder_value(value) -> bool:
-    """Return True if value is empty or an unedited template placeholder."""
-    if value is None:
-        return True
-    text = str(value).strip()
-    if not text:
-        return True
-    return text.upper() in _PLACEHOLDER_MARKERS
+# Load configuration
+with open(CONFIG_JSON_PATH, "r") as file:
+    config = json.load(file)
 
-
-def _parse_int(value, default: int, name: str) -> int:
-    if value in (None, ""):
-        return default
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        _app_log.error(f"Invalid integer for {name} ({value!r}); using default {default}.")
-        return default
-
-
-def _parse_bool(value, default: bool = False) -> bool:
-    if value is None or value == "":
-        return default
-    if isinstance(value, bool):
-        return value
-    return str(value).strip().lower() in {"1", "true", "yes", "on"}
-
-
-def load_external_config():
-    """
-    Safely load external config.json without crashing at import time.
-    Returns a dict with 'mqtt', 'database', and optional 'plc' sections if available.
-    """
-    global CONFIG_JSON_PATH
-    for candidate_path in CONFIG_SEARCH_PATHS:
-        try:
-            if not os.path.isfile(candidate_path):
-                continue
-            CONFIG_JSON_PATH = candidate_path
-            with open(candidate_path, "r", encoding="utf-8") as file:
-                loaded = json.load(file)
-            if isinstance(loaded, dict):
-                return loaded
-            _app_log.error(f"Invalid config format in {candidate_path}: expected JSON object.")
-        except (OSError, json.JSONDecodeError) as exc:
-            _app_log.error(f"Failed to read config.json at {candidate_path}: {exc}")
-            continue
-    _app_log.warning(
-        f"config.json not found in {CONFIG_SEARCH_PATHS}. "
-        "Using environment variables / defaults if available."
-    )
-    return {}
-
-
-config = load_external_config()
 
 # ============================================================
-# MQTT CONFIGURATION (Environment variables override config.json)
+# MQTT CONFIGURATION
 # ============================================================
 
-_mqtt_cfg = config.get("mqtt") if isinstance(config.get("mqtt"), dict) else {}
-_mqtt_port = _parse_int(
-    os.environ.get("BELLONE_MQTT_PORT") or _mqtt_cfg.get("port"),
-    8883,
-    "mqtt.port",
-)
-_mqtt_tls_raw = os.environ.get("BELLONE_MQTT_TLS")
-if _mqtt_tls_raw is None or _mqtt_tls_raw == "":
-    _mqtt_tls_raw = _mqtt_cfg.get("tls")
-_mqtt_tls = _parse_bool(_mqtt_tls_raw, default=(_mqtt_port != 1883))
+mqtt_broker_details = config["mqtt"]
 
-mqtt_broker_details = {
-    "server_url": (os.environ.get("BELLONE_MQTT_HOST") or _mqtt_cfg.get("server_url", "")).strip(),
-    "port": _mqtt_port,
-    "user": os.environ.get("BELLONE_MQTT_USER") if os.environ.get("BELLONE_MQTT_USER") is not None else _mqtt_cfg.get("user", ""),
-    "pass": os.environ.get("BELLONE_MQTT_PASS") if os.environ.get("BELLONE_MQTT_PASS") is not None else _mqtt_cfg.get("pass", ""),
-    "tls": _mqtt_tls,
-}
-
-if is_placeholder_value(mqtt_broker_details.get("server_url")):
-    _app_log.warning(
-        "MQTT configuration is incomplete or uses a placeholder server_url "
-        f"({mqtt_broker_details.get('server_url')!r}). Set BELLONE_MQTT_HOST or update config.json."
-    )
-else:
-    _app_log.info("MQTT configuration loaded successfully.")
-
-# ============================================================
-# PLC / CLOUD ROUTING CONFIGURATION
-# ============================================================
-
-_plc_cfg = config.get("plc") if isinstance(config.get("plc"), dict) else {}
-
-
-def _load_plc_ip_map() -> dict[str, str]:
-    raw_env = os.environ.get("BELLONE_PLC_IPS", "").strip()
-    if raw_env:
-        try:
-            parsed = json.loads(raw_env)
-            if isinstance(parsed, dict):
-                return {str(k).strip(): str(v).strip() for k, v in parsed.items() if k and v}
-        except json.JSONDecodeError as exc:
-            _app_log.error(f"Invalid JSON in BELLONE_PLC_IPS: {exc}")
-    cfg_ips = _plc_cfg.get("controller_ips")
-    if isinstance(cfg_ips, dict):
-        return {str(k).strip(): str(v).strip() for k, v in cfg_ips.items() if k and v}
-    return {}
-
-
-plc_settings = {
-    "skip_startup_check": _parse_bool(
-        os.environ.get("BELLONE_PLC_SKIP_STARTUP_CHECK")
-        if os.environ.get("BELLONE_PLC_SKIP_STARTUP_CHECK") is not None
-        else _plc_cfg.get("skip_startup_check"),
-        default=False,
-    ),
-    "local_ams_net_id": (
-        os.environ.get("BELLONE_AMS_NET_ID") or _plc_cfg.get("local_ams_net_id", "")
-    ).strip(),
-    "controller_ips": _load_plc_ip_map(),
-}
+print("✅ MQTT configuration loaded successfully")
 
 email_details = {
     'url' : 'https://l94nyfvaf3.execute-api.ap-south-1.amazonaws.com/v1/device_update_status',
