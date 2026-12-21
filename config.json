@@ -18,7 +18,14 @@
     "subscribe_topic": "bellonapumps-ask",
     "subscribe_trigger_payload": "send-data",
     "publish_topic": "bellonapumps",
-    "alert_topic": "bellona_alerts"
+    "alert_topic": "bellona_alerts",
+    "env_overrides": [
+      "BELLONE_MQTT_HOST",
+      "BELLONE_MQTT_PORT",
+      "BELLONE_MQTT_USER",
+      "BELLONE_MQTT_PASS",
+      "BELLONE_MQTT_TLS"
+    ]
   },
   "database": {
     "host": "claypot-db-instance.ci3ywfy1btrn.ap-south-1.rds.amazonaws.com",
@@ -39,7 +46,43 @@
     "max_backoff_seconds": 300,
     "maintenance_every_n_cycles": 12,
     "idempotent_check_enabled": true,
+    "env_overrides": [
+      "BELLONE_DB_HOST",
+      "BELLONE_DB_PORT",
+      "BELLONE_DB_USER",
+      "BELLONE_DB_PASSWORD",
+      "BELLONE_DB_NAME",
+      "BELLONE_PUMP_TABLE",
+      "BELLONE_SYNC_INTERVAL_SECONDS"
+    ],
     "table_note": "Set pump_table to 'bellone_s2_pump_test' for MySQL Workbench testing, then switch to 'bellona_water_pumps' for production."
+  },
+  "email_reference": {
+    "url": "https://l94nyfvaf3.execute-api.ap-south-1.amazonaws.com/v1/device_update_status",
+    "username": "quantum_email_alerts_username",
+    "password": "CHANGE_ME",
+    "trip_recipients": "pratikyadav6895@gmail.com,gautam@claypot.in, chauhan@claypot.in, nambiar.abhilash@proton.me,tech-assist@claypot.in, sujata@claypot.in, yogesh@claypot.in, assurance@claypot.in, nilesh@claypot.in, vishal@claypot.in",
+    "comm_recipients": "gautam@claypot.in",
+    "source_note": "Reference only; currently read from gvl.py::email_details and main.py recipient constants."
+  },
+  "blu_app_reference": {
+    "url": "https://pay.bluapps.in/api/addnewsr.php",
+    "authkey": "CHANGE_ME",
+    "building": "Bellona",
+    "domestic_category_id": 291,
+    "flushing_category_id": 292,
+    "source_note": "Reference only; currently read from web_service.py."
+  },
+  "aws_apis_reference": {
+    "zone_data_url": "https://l94nyfvaf3.execute-api.ap-south-1.amazonaws.com/v1/bms-zone-data",
+    "param_data_send_url": "https://l94nyfvaf3.execute-api.ap-south-1.amazonaws.com/v1/bms-param-data",
+    "temperature_receipt_url": "https://l94nyfvaf3.execute-api.ap-south-1.amazonaws.com/v1/receive-temperature-data",
+    "http_timeout_seconds": 10
+  },
+  "telegram_reference": {
+    "chat_id": "-1002206617641",
+    "module_search_path": "../telegram",
+    "default_image": "pump.jpg"
   },
   "sqlite": {
     "db_path": "local_database/bellone.db",
@@ -193,18 +236,11 @@
       "requirements.txt",
       "pumps.bat",
       "entrypoint.sh",
-      "bellone.service",
-      ".gitignore",
-      "DEPLOYMENT_SCREEN3.md"
+      "bellone.service"
     ],
     "verification_and_sql": [
       "sql/bellone_s2_pump_test.sql",
       "verify_sync.py"
-    ],
-    "tests": [
-      "tests/test_bellone_s3.py",
-      "tests/test_recovery_and_automation.py",
-      "tests/test_audit_fixes.py"
     ]
   },
   "on_site_security_and_review_notes": [
