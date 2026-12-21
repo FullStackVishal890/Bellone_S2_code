@@ -20,13 +20,13 @@ PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
 # Parent directory where config.json is located
 PARENT_DIR = os.path.dirname(PROJECT_DIR)
 
-# External config.json search paths (env override first, then parent folder, then project folder)
+# External config.json search paths (env override first, then project folder, then parent folder)
 CONFIG_SEARCH_PATHS = [
     path
     for path in (
         os.environ.get("BELLONE_CONFIG_PATH", "").strip(),
-        os.path.join(PARENT_DIR, "config.json"),
         os.path.join(PROJECT_DIR, "config.json"),
+        os.path.join(PARENT_DIR, "config.json"),
     )
     if path
 ]

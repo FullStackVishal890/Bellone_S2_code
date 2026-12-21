@@ -579,16 +579,39 @@ class LocalSQLiteStore:
                 return False
 
 
-_default_store: LocalSQLiteStore | None = None
+_stores: dict[str, LocalSQLiteStore] = {}
 _store_init_lock = threading.Lock()
 
 
-def get_sqlite_store(db_path: str = DEFAULT_DB_PATH) -> LocalSQLiteStore:
-    """Return singleton LocalSQLiteStore for the default DB path."""
-    global _default_store
-    if db_path != DEFAULT_DB_PATH:
-        return LocalSQLiteStore(db_path=db_path)
+def _resolve_default_db_path() -> str:
+    """Return test SQLite path when TEST_MODE is enabled, otherwise DEFAULT_DB_PATH."""
+    import gvl
+
+    env_tm = os.environ.get("BELLONE_TEST_MODE")
+    if env_tm is not None and env_tm.strip() != "":
+        test_mode = env_tm.strip().lower() in {"1", "true", "yes", "on"}
+    else:
+        cfg = gvl.config.get("database") if isinstance(gvl.config, dict) else {}
+        cfg_val = cfg.get("test_mode", False) if isinstance(cfg, dict) else False
+        test_mode = cfg_val if isinstance(cfg_val, bool) else str(cfg_val).strip().lower() in {"1", "true", "yes", "on"}
+
+    if not test_mode:
+        return DEFAULT_DB_PATH
+
+    cfg = gvl.config.get("database") if isinstance(gvl.config, dict) else {}
+    raw_test_path = os.environ.get("BELLONE_TEST_SQLITE_PATH") or (
+        cfg.get("test_sqlite_path") if isinstance(cfg, dict) else None
+    ) or os.path.join("local_database", "bellone_test.db")
+    if not os.path.isabs(raw_test_path):
+        return os.path.join(PROJECT_DIR, raw_test_path)
+    return raw_test_path
+
+
+def get_sqlite_store(db_path: str | None = None) -> LocalSQLiteStore:
+    """Return singleton LocalSQLiteStore for the resolved DB path (separate DB in TEST_MODE)."""
+    resolved_path = _resolve_default_db_path() if db_path is None else db_path
+    abs_path = os.path.abspath(resolved_path)
     with _store_init_lock:
-        if _default_store is None:
-            _default_store = LocalSQLiteStore(db_path=DEFAULT_DB_PATH)
-        return _default_store
+        if abs_path not in _stores:
+            _stores[abs_path] = LocalSQLiteStore(db_path=resolved_path)
+        return _stores[abs_path]

@@ -107,3 +107,6 @@
 2026-12-21 10:14:13 | WARNING  | bellone.application | MainThread | Telegram module not available (No module named 'telegram_send_message'); Telegram alerts will be skipped.
 2026-12-21 10:17:14 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url ('your-mqtt-broker-host'). Set BELLONE_MQTT_HOST or update config.json.
 2026-12-21 10:17:15 | WARNING  | bellone.application | MainThread | Telegram module not available (No module named 'telegram_send_message'); Telegram alerts will be skipped.
+2026-12-21 14:22:12 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url ('your-mqtt-broker-host'). Set BELLONE_MQTT_HOST or update config.json.
+2026-12-21 14:22:14 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url ('your-mqtt-broker-host'). Set BELLONE_MQTT_HOST or update config.json.
+2026-12-21 14:22:19 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url ('your-mqtt-broker-host'). Set BELLONE_MQTT_HOST or update config.json.

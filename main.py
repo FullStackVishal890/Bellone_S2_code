@@ -809,6 +809,10 @@ def main() -> int:
 
     try:
         sqlite_store = local_sqlite.get_sqlite_store()
+        app_log.info(
+            f"Config loaded from {gvl.CONFIG_JSON_PATH}; SQLite={sqlite_store.db_path}; "
+            f"TEST_MODE={database.is_test_mode()}; target_tables={database.get_target_tables()}"
+        )
         pending_at_start = sqlite_store.get_pending_counts()
         app_log.info(f"Pending local SQLite records at startup: {pending_at_start}")
 

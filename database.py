@@ -33,30 +33,115 @@ DEFAULT_CONNECT_TIMEOUT = 10
 QUERY_RETRY_ATTEMPTS = 2
 QUERY_RETRY_BASE_DELAY = 0.5
 DEFAULT_PUMP_TABLE = "bellona_water_pumps"
+DEFAULT_DIESEL_TABLE = "bellona_DieselPump_storage"
+DEFAULT_ALERT_TABLE = "bellona_alerts"
+_REAL_TABLES = {DEFAULT_PUMP_TABLE, DEFAULT_DIESEL_TABLE, DEFAULT_ALERT_TABLE}
 _TABLE_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
-def get_pump_table_name() -> str:
+def is_test_mode() -> bool:
+    """Return True when TEST_MODE is enabled via BELLONE_TEST_MODE or config.json['database']['test_mode']."""
+    env_val = os.environ.get("BELLONE_TEST_MODE")
+    if env_val is not None and env_val.strip() != "":
+        return env_val.strip().lower() in {"1", "true", "yes", "on"}
+    cfg = gvl.config.get("database") if isinstance(gvl.config, dict) else {}
+    cfg = cfg if isinstance(cfg, dict) else {}
+    val = cfg.get("test_mode", False)
+    if isinstance(val, bool):
+        return val
+    return str(val).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _resolve_target_table(
+    kind: str,
+    env_key: str,
+    cfg_key: str,
+    test_env_key: str,
+    test_cfg_key: str,
+    default_real: str,
+) -> str | None:
     """
-    Return the target cloud MySQL table for pump records.
-    Reads BELLONE_PUMP_TABLE env var or config.json['database']['pump_table'],
-    falling back safely to 'bellona_water_pumps'.
-    Can be set to 'bellone_s2_pump_test' for MySQL Workbench testing.
+    Resolve target MySQL table for 'pump', 'diesel', or 'alert'.
+    In TEST_MODE, requires an explicit valid test table name and never falls back to a real table.
     """
     cfg = gvl.config.get("database") if isinstance(gvl.config, dict) else {}
     cfg = cfg if isinstance(cfg, dict) else {}
-    raw_table = (
-        os.environ.get("BELLONE_PUMP_TABLE")
-        or cfg.get("pump_table")
-        or DEFAULT_PUMP_TABLE
-    )
+
+    if is_test_mode():
+        raw_table = os.environ.get(test_env_key) or cfg.get(test_cfg_key) or ""
+        candidate = str(raw_table).strip()
+        if not candidate or not _TABLE_NAME_RE.fullmatch(candidate) or candidate in _REAL_TABLES:
+            db_log.error(
+                f"TEST_MODE is enabled but {kind} test table ({test_cfg_key}/{test_env_key}) "
+                f"is missing, invalid, or points to a real table ({candidate!r}); sync blocked."
+            )
+            return None
+        return candidate
+
+    raw_table = os.environ.get(env_key) or cfg.get(cfg_key) or default_real
     candidate = str(raw_table).strip()
     if _TABLE_NAME_RE.fullmatch(candidate):
         return candidate
-    db_log.error(
-        f"Invalid pump_table name ({candidate!r}); falling back to '{DEFAULT_PUMP_TABLE}'."
+    db_log.error(f"Invalid {cfg_key} name ({candidate!r}); falling back to '{default_real}'.")
+    return default_real
+
+
+def get_pump_table_name() -> str | None:
+    """Return target cloud MySQL table for pump records (or None if invalid in TEST_MODE)."""
+    return _resolve_target_table(
+        "pump", "BELLONE_PUMP_TABLE", "pump_table", "BELLONE_TEST_PUMP_TABLE", "test_pump_table", DEFAULT_PUMP_TABLE
     )
-    return DEFAULT_PUMP_TABLE
+
+
+def get_diesel_table_name() -> str | None:
+    """Return target cloud MySQL table for diesel records (or None if invalid in TEST_MODE)."""
+    return _resolve_target_table(
+        "diesel", "BELLONE_DIESEL_TABLE", "diesel_table", "BELLONE_TEST_DIESEL_TABLE", "test_diesel_table", DEFAULT_DIESEL_TABLE
+    )
+
+
+def get_alert_table_name() -> str | None:
+    """Return target cloud MySQL table for alert records (or None if invalid in TEST_MODE)."""
+    return _resolve_target_table(
+        "alert", "BELLONE_ALERT_TABLE", "alert_table", "BELLONE_TEST_ALERT_TABLE", "test_alert_table", DEFAULT_ALERT_TABLE
+    )
+
+
+def get_target_tables() -> dict[str, str | None]:
+    """Return resolved target MySQL tables for pump, diesel, and alert."""
+    return {
+        "pump": get_pump_table_name(),
+        "diesel": get_diesel_table_name(),
+        "alert": get_alert_table_name(),
+    }
+
+
+def are_target_tables_valid() -> bool:
+    """Return True when all three target tables are configured and valid."""
+    return all(bool(t) for t in get_target_tables().values())
+
+
+def ensure_test_tables() -> bool:
+    """In TEST_MODE, create diesel and alert test tables LIKE their real tables if missing."""
+    if not is_test_mode():
+        return True
+    targets = get_target_tables()
+    if not all(targets.values()):
+        return False
+    conn = None
+    cursor = None
+    try:
+        conn = connect_with_retry(max_retries=2, wait_time=2.0)
+        cursor = conn.cursor()
+        cursor.execute(f"CREATE TABLE IF NOT EXISTS {targets['diesel']} LIKE {DEFAULT_DIESEL_TABLE}")
+        cursor.execute(f"CREATE TABLE IF NOT EXISTS {targets['alert']} LIKE {DEFAULT_ALERT_TABLE}")
+        conn.commit()
+        return True
+    except Exception as exc:
+        db_log.error(f"Failed ensuring TEST_MODE cloud tables: {exc}")
+        return False
+    finally:
+        _safe_close(cursor, conn)
 
 
 def get_cloud_conn_params() -> dict:
@@ -327,7 +412,11 @@ def sync_pump_rows(
     rows: list[dict], stop_event: threading.Event | None = None
 ) -> tuple[list[int], list[tuple[int, str]], bool]:
     """Upload pending pump_records to configured cloud pump table idempotently."""
+    if is_test_mode() and not are_target_tables_valid():
+        return [], [], False
     target_table = get_pump_table_name()
+    if not target_table:
+        return [], [], False
     exists_sql = f"""
         SELECT 1 FROM {target_table}
         WHERE pump_id = %s AND dt = %s
@@ -360,14 +449,19 @@ def sync_pump_rows(
 def sync_diesel_rows(
     rows: list[dict], stop_event: threading.Event | None = None
 ) -> tuple[list[int], list[tuple[int, str]], bool]:
-    """Upload pending diesel_fuel_records to bellona_DieselPump_storage idempotently."""
-    exists_sql = """
-        SELECT 1 FROM bellona_DieselPump_storage
+    """Upload pending diesel_fuel_records to configured cloud diesel table idempotently."""
+    if is_test_mode() and not are_target_tables_valid():
+        return [], [], False
+    target_table = get_diesel_table_name()
+    if not target_table:
+        return [], [], False
+    exists_sql = f"""
+        SELECT 1 FROM {target_table}
         WHERE dttm = %s AND fuelLevel = %s
         LIMIT 1
     """
-    insert_sql = """
-        INSERT INTO bellona_DieselPump_storage
+    insert_sql = f"""
+        INSERT INTO {target_table}
         (fuelLevel, dt, tm, dttm)
         VALUES (%s, %s, %s, %s)
     """
@@ -379,21 +473,26 @@ def sync_diesel_rows(
         return exists_params, insert_params
 
     return _sync_rows_individually(
-        rows, "bellona_DieselPump_storage", exists_sql, insert_sql, _map, stop_event
+        rows, target_table, exists_sql, insert_sql, _map, stop_event
     )
 
 
 def sync_alert_rows(
     rows: list[dict], stop_event: threading.Event | None = None
 ) -> tuple[list[int], list[tuple[int, str]], bool]:
-    """Upload pending alert_records to bellona_alerts idempotently."""
-    exists_sql = """
-        SELECT 1 FROM bellona_alerts
+    """Upload pending alert_records to configured cloud alert table idempotently."""
+    if is_test_mode() and not are_target_tables_valid():
+        return [], [], False
+    target_table = get_alert_table_name()
+    if not target_table:
+        return [], [], False
+    exists_sql = f"""
+        SELECT 1 FROM {target_table}
         WHERE dt = %s AND type = %s AND message = %s
         LIMIT 1
     """
-    insert_sql = """
-        INSERT INTO bellona_alerts (dt, type, message, ack)
+    insert_sql = f"""
+        INSERT INTO {target_table} (dt, type, message, ack)
         VALUES (%s, %s, %s, %s)
     """
 
@@ -408,7 +507,7 @@ def sync_alert_rows(
         return exists_params, insert_params
 
     return _sync_rows_individually(
-        rows, "bellona_alerts", exists_sql, insert_sql, _map, stop_event
+        rows, target_table, exists_sql, insert_sql, _map, stop_event
     )
 
 

@@ -84,7 +84,8 @@ class CloudSyncService:
         self._thread.start()
         sync_log.info(
             f"CloudSyncWorker started (interval={self.sync_interval_seconds}s, "
-            f"batch_size={self.batch_size})."
+            f"batch_size={self.batch_size}, TEST_MODE={cloud_db.is_test_mode()}, "
+            f"targets={cloud_db.get_target_tables()})."
         )
 
     def stop(self, timeout: float = 10.0) -> None:
@@ -167,6 +168,14 @@ class CloudSyncService:
             "cloud_healthy": True,
         }
 
+        if cloud_db.is_test_mode() and not cloud_db.are_target_tables_valid():
+            sync_log.error(
+                f"TEST_MODE is enabled but one or more test tables are not configured: "
+                f"{cloud_db.get_target_tables()}. Skipping sync; never falling back to real tables."
+            )
+            summary["cloud_healthy"] = False
+            return summary
+
         if total_pending_before == 0:
             finished_at = datetime.now()
             next_sync_at = finished_at + timedelta(seconds=self.sync_interval_seconds)
@@ -184,8 +193,14 @@ class CloudSyncService:
 
         sync_log.info(
             f"Sync cycle #{self._cycle_count} started at {started_at} "
-            f"(target_pump_table={target_pump_table}). Pending records: {pending_before}"
+            f"(TEST_MODE={cloud_db.is_test_mode()}, targets={cloud_db.get_target_tables()}). "
+            f"Pending records: {pending_before}"
         )
+
+        if cloud_db.is_test_mode() and not cloud_db.ensure_test_tables():
+            sync_log.error("Failed to ensure TEST_MODE cloud tables; aborting sync cycle.")
+            summary["cloud_healthy"] = False
+            return summary
 
         sync_targets = [
             ("pump_records", cloud_db.sync_pump_rows),
