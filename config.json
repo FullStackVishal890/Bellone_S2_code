@@ -1,0 +1,216 @@
+{
+  "project": {
+    "name": "bellone_s2_code",
+    "target_deployment": "screen_3",
+    "migrated_from": "screen_2",
+    "entry_point": "main.py",
+    "client_id": 15,
+    "location_id": 7,
+    "zone_id": 11,
+    "config_note": "Replace placeholder MQTT and MySQL credentials before running live. Env vars (BELLONE_*) override these values. On this machine, parent ../config.json takes precedence unless BELLONE_CONFIG_PATH points to this file."
+  },
+  "mqtt": {
+    "server_url": "your-mqtt-broker-host",
+    "port": 8883,
+    "user": "your-mqtt-username",
+    "pass": "your-mqtt-password",
+    "tls": true,
+    "subscribe_topic": "bellonapumps-ask",
+    "subscribe_trigger_payload": "send-data",
+    "publish_topic": "bellonapumps",
+    "alert_topic": "bellona_alerts"
+  },
+  "database": {
+    "host": "claypot-db-instance.ci3ywfy1btrn.ap-south-1.rds.amazonaws.com",
+    "port": 3306,
+    "user": "claypot_db_user",
+    "password": "CHANGE_ME",
+    "database": "bellona_db",
+    "pump_table": "bellone_s2_pump_test",
+    "production_pump_table": "bellona_water_pumps",
+    "diesel_table": "bellona_DieselPump_storage",
+    "alert_table": "bellona_alerts",
+    "blu_ticket_table": "bellona_blu_app_ticket_record",
+    "sync_interval_seconds": 300,
+    "batch_size": 100,
+    "max_batches_per_cycle": 10,
+    "connect_timeout_seconds": 10,
+    "min_backoff_seconds": 30,
+    "max_backoff_seconds": 300,
+    "maintenance_every_n_cycles": 12,
+    "idempotent_check_enabled": true,
+    "table_note": "Set pump_table to 'bellone_s2_pump_test' for MySQL Workbench testing, then switch to 'bellona_water_pumps' for production."
+  },
+  "sqlite": {
+    "db_path": "local_database/bellone.db",
+    "journal_mode": "WAL",
+    "synchronous": "FULL",
+    "busy_timeout_ms": 10000,
+    "retention_days": 30,
+    "never_delete_unsynced": true,
+    "min_warn_free_mb": 100,
+    "min_critical_free_mb": 20,
+    "tables": [
+      "pump_records",
+      "diesel_fuel_records",
+      "alert_records"
+    ]
+  },
+  "plc": {
+    "controller_port": 851,
+    "plc_val_prefix": ".GVL",
+    "skip_startup_check": false,
+    "local_ams_net_id": "",
+    "controller_ips": {},
+    "reconnect_min_delay_seconds": 5.0,
+    "reconnect_max_delay_seconds": 60.0,
+    "tank_overhead_net_id_in_main": "5.140.131.40.1.1",
+    "tank_underground_net_id_in_main": "5.132.94.203.1.1",
+    "tank_net_id_warning": "Verify on site: main.py uses 5.140.131.40.1.1 for overhead tank reads (inherited from Screen 2), while gvl.py lists overhead tank tags under 5.103.234.244.1.1.",
+    "unique_net_ids": [
+      "5.103.234.244.1.1",
+      "5.132.94.203.1.1",
+      "5.140.131.40.1.1",
+      "5.103.234.128.1.1"
+    ],
+    "controllers": [
+      {
+        "name": "LIFT-AND-OVERHEAD-TANK-CX",
+        "net_id": "5.103.234.244.1.1",
+        "port": 851,
+        "items": [
+          "overheadDomestic",
+          "overheadFlushTank"
+        ]
+      },
+      {
+        "name": "FIRE-FIGHTING-PUMPS-SYSTEM-CX",
+        "net_id": "5.132.94.203.1.1",
+        "port": 851,
+        "items": [
+          "underGroundFlushTank",
+          "underGroundDomestic"
+        ]
+      },
+      {
+        "name": "WATER-TANK-LEVEL-AND-PUMPS-SYSTEM-CX",
+        "net_id": "5.140.131.40.1.1",
+        "port": 851,
+        "items": [
+          "domesticPump1",
+          "domesticPump2",
+          "flushingPump1",
+          "flushingPump2",
+          "DcbPump"
+        ]
+      },
+      {
+        "name": "FIRE-FIGHTING-PUMPSSYSTEM-CX",
+        "net_id": "5.132.94.203.1.1",
+        "port": 851,
+        "items": [
+          "sprinklerJockeyPump",
+          "sprinklerMainPump",
+          "boosterPump1",
+          "boosterPump2",
+          "hydrantJockeyPump",
+          "hydrantMainPump",
+          "dieselPump"
+        ]
+      },
+      {
+        "name": "DIESEL-PUMP-FUEL-LEVEL-CX",
+        "net_id": "5.103.234.128.1.1",
+        "port": 851,
+        "items": [
+          "dieselPumpFuel"
+        ]
+      }
+    ]
+  },
+  "logging": {
+    "logs_dir": "logs",
+    "max_bytes": 5242880,
+    "backup_count": 5,
+    "dedup_cooldown_seconds": 60,
+    "sensitive_data_redaction": true,
+    "global_exception_hooks": true,
+    "files": {
+      "application": "logs/application.log",
+      "application_errors": "logs/application_errors.log",
+      "plc": "logs/plc.log",
+      "plc_errors": "logs/plc_errors.log",
+      "mqtt": "logs/mqtt.log",
+      "mqtt_errors": "logs/mqtt_errors.log",
+      "sqlite": "logs/sqlite.log",
+      "cloud_sync": "logs/cloud_sync.log",
+      "database_errors": "logs/database_errors.log",
+      "unexpected_errors": "logs/unexpected_errors.log",
+      "combined_errors": "logs/error.log",
+      "launcher": "logs/launcher.log"
+    }
+  },
+  "watchdog_and_restart": {
+    "main_loop_hang_timeout_seconds": 120,
+    "watchdog_interval_seconds": 15,
+    "heartbeat_file": "local_database/heartbeat.json",
+    "lock_file": "local_database/bellone.lock",
+    "initial_retry_delay_seconds": 5,
+    "max_retry_delay_seconds": 60,
+    "max_rapid_crashes": 5,
+    "exit_codes": {
+      "clean_shutdown": 0,
+      "crash_restart": 1,
+      "already_running": 3
+    },
+    "windows_launcher": "pumps.bat",
+    "linux_launcher": "entrypoint.sh",
+    "linux_systemd_service": "bellone.service"
+  },
+  "mysql_workbench_verification": {
+    "sql_script": "sql/bellone_s2_pump_test.sql",
+    "verify_cli": "verify_sync.py",
+    "test_table": "bellone_s2_pump_test",
+    "test_command": "python verify_sync.py --table bellone_s2_pump_test --insert-test-row --sync-now"
+  },
+  "files_created_or_updated": {
+    "core": [
+      "main.py",
+      "gvl.py",
+      "plc.py",
+      "mqtt_service.py",
+      "web_service.py",
+      "local_sqlite.py",
+      "database.py",
+      "cloud_sync.py",
+      "logger_config.py",
+      "local_to_aws_data_sync.py",
+      "database_mongo.py"
+    ],
+    "deployment_and_config": [
+      "config.json",
+      "config.example.json",
+      "requirements.txt",
+      "pumps.bat",
+      "entrypoint.sh",
+      "bellone.service",
+      ".gitignore",
+      "DEPLOYMENT_SCREEN3.md"
+    ],
+    "verification_and_sql": [
+      "sql/bellone_s2_pump_test.sql",
+      "verify_sync.py"
+    ],
+    "tests": [
+      "tests/test_bellone_s3.py",
+      "tests/test_recovery_and_automation.py",
+      "tests/test_audit_fixes.py"
+    ]
+  },
+  "on_site_security_and_review_notes": [
+    "web_service.py still contains legacy BLU_APP_AUTHKEY and verify=False on ZONE_DATA_URL.",
+    "gvl.py still contains legacy email_details credentials.",
+    "Register pumps.bat in Windows Task Scheduler (At startup) for automatic boot after power loss on Windows, or enable bellone.service with systemd on Linux.",
+    "Verify whether overhead tank tags belong to 5.140.131.40.1.1 (main.py) or 5.103.234.244.1.1 (gvl.py) on the live site."
+  ]
+}

@@ -107,3 +107,9 @@ Traceback (most recent call last):
   File "C:\Users\user\AppData\Roaming\Python\Python314\site-packages\pyads\pyads_ex.py", line 436, in adsPortOpenEx
     raise RuntimeError("Failed to open port on AMS router.")
 RuntimeError: Failed to open port on AMS router.
+2026-12-21 10:07:29 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-21 10:10:14 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-21 10:10:14 | ERROR    | bellone.application | MainThread | Could not open lock file 'C:\Users\user\AppData\Local\Temp\pytest-of-user\pytest-14\test_single_instance_lock_hand0\bellone.lock': Permission denied
+2026-12-21 10:10:14 | ERROR    | bellone.database | MainThread | Invalid pump_table name ('bad_table; DROP TABLE x; --'); falling back to 'bellona_water_pumps'.
+2026-12-21 10:10:14 | CRITICAL | bellone.database | MainThread | Fatal MySQL schema/auth error syncing bellona_water_pumps: MySQL error 1146: Table 'bellona_db.bellone_s2_pump_test' doesn't exist. Stopping batch so remaining local rows are preserved.
+2026-12-21 10:13:11 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'

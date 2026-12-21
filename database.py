@@ -13,6 +13,7 @@ Preserves Bellone cloud tables:
 """
 
 import os
+import re
 import threading
 import time
 
@@ -31,6 +32,31 @@ app_log = get_logger("application")
 DEFAULT_CONNECT_TIMEOUT = 10
 QUERY_RETRY_ATTEMPTS = 2
 QUERY_RETRY_BASE_DELAY = 0.5
+DEFAULT_PUMP_TABLE = "bellona_water_pumps"
+_TABLE_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def get_pump_table_name() -> str:
+    """
+    Return the target cloud MySQL table for pump records.
+    Reads BELLONE_PUMP_TABLE env var or config.json['database']['pump_table'],
+    falling back safely to 'bellona_water_pumps'.
+    Can be set to 'bellone_s2_pump_test' for MySQL Workbench testing.
+    """
+    cfg = gvl.config.get("database") if isinstance(gvl.config, dict) else {}
+    cfg = cfg if isinstance(cfg, dict) else {}
+    raw_table = (
+        os.environ.get("BELLONE_PUMP_TABLE")
+        or cfg.get("pump_table")
+        or DEFAULT_PUMP_TABLE
+    )
+    candidate = str(raw_table).strip()
+    if _TABLE_NAME_RE.fullmatch(candidate):
+        return candidate
+    db_log.error(
+        f"Invalid pump_table name ({candidate!r}); falling back to '{DEFAULT_PUMP_TABLE}'."
+    )
+    return DEFAULT_PUMP_TABLE
 
 
 def get_cloud_conn_params() -> dict:
@@ -155,6 +181,14 @@ def _is_retryable_query_lock_error(err: MySQLError) -> bool:
     return err.errno in {1205, 1213}
 
 
+def _is_fatal_schema_or_auth_error(err: MySQLError) -> bool:
+    """
+    Return True for errors where retrying remaining rows in the same batch is pointless
+    (1044/1045: access denied, 1049: unknown database, 1146: table doesn't exist).
+    """
+    return err.errno in {1044, 1045, 1049, 1146}
+
+
 def _sync_rows_individually(
     rows: list[dict],
     table_label: str,
@@ -218,6 +252,16 @@ def _sync_rows_individually(
                     except Exception:
                         pass
 
+                    if err.errno == 1062:
+                        # Duplicate key (e.g. UNIQUE(pump_id, dt)) means row already exists in cloud
+                        sync_log.info(
+                            f"Duplicate key (1062) for {table_label} local_id={local_id}; "
+                            "treating as already synced."
+                        )
+                        succeeded_ids.append(local_id)
+                        row_done = True
+                        break
+
                     if _is_retryable_query_lock_error(err) and q_attempt <= QUERY_RETRY_ATTEMPTS:
                         delay = QUERY_RETRY_BASE_DELAY * (2 ** (q_attempt - 1))
                         db_log.warning(
@@ -233,6 +277,14 @@ def _sync_rows_individually(
                         continue
 
                     err_msg = f"MySQL error {err.errno}: {err.msg}"
+                    if _is_fatal_schema_or_auth_error(err):
+                        db_log.critical(
+                            f"Fatal MySQL schema/auth error syncing {table_label}: {err_msg}. "
+                            "Stopping batch so remaining local rows are preserved."
+                        )
+                        connection_healthy = False
+                        break
+
                     failed_items.append((local_id, err_msg))
                     db_log.error(
                         f"Failed syncing {table_label} local_id={local_id}: {err_msg}"
@@ -274,14 +326,15 @@ def _sync_rows_individually(
 def sync_pump_rows(
     rows: list[dict], stop_event: threading.Event | None = None
 ) -> tuple[list[int], list[tuple[int, str]], bool]:
-    """Upload pending pump_records to bellona_water_pumps idempotently."""
-    exists_sql = """
-        SELECT 1 FROM bellona_water_pumps
+    """Upload pending pump_records to configured cloud pump table idempotently."""
+    target_table = get_pump_table_name()
+    exists_sql = f"""
+        SELECT 1 FROM {target_table}
         WHERE pump_id = %s AND dt = %s
         LIMIT 1
     """
-    insert_sql = """
-        INSERT INTO bellona_water_pumps
+    insert_sql = f"""
+        INSERT INTO {target_table}
         (pump_id, pump_name, run_status, trip_status, dt, DP_status, actual_status)
         VALUES (%s, %s, %s, %s, %s, %s, %s)
     """
@@ -300,7 +353,7 @@ def sync_pump_rows(
         return exists_params, insert_params
 
     return _sync_rows_individually(
-        rows, "bellona_water_pumps", exists_sql, insert_sql, _map, stop_event
+        rows, target_table, exists_sql, insert_sql, _map, stop_event
     )
 
 

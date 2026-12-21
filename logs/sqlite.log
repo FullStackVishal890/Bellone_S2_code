@@ -12,3 +12,17 @@
 2026-12-16 14:56:32 | INFO     | bellone.sqlite | MainThread | SQLite database initialized at C:\Vishal\bellone_s2_code\local_database\bellone.db
 2026-12-16 14:56:32 | DEBUG    | bellone.sqlite | MainThread | SQLite integrity quick_check passed (ok).
 2026-12-16 14:56:40 | DEBUG    | bellone.sqlite | MainThread | SQLite WAL checkpoint (TRUNCATE) completed.
+2026-12-21 10:10:14 | INFO     | bellone.sqlite | MainThread | SQLite database initialized at C:\Users\user\AppData\Local\Temp\pytest-of-user\pytest-14\test_notify_trip_event_handles0\bellone.db
+2026-12-21 10:10:14 | DEBUG    | bellone.sqlite | MainThread | SQLite integrity quick_check passed (ok).
+2026-12-21 10:10:14 | INFO     | bellone.sqlite | MainThread | Inserted local alert level=1 dt=2026-12-21 10:10:14 uuid=6e9760f5-8b1a-4963-b566-bb7a685f0449
+2026-12-21 10:10:14 | INFO     | bellone.sqlite | MainThread | SQLite database initialized at C:\Users\user\AppData\Local\Temp\pytest-of-user\pytest-14\test_sync_pump_rows_uses_confi0\bellone.db
+2026-12-21 10:10:14 | DEBUG    | bellone.sqlite | MainThread | SQLite integrity quick_check passed (ok).
+2026-12-21 10:10:14 | INFO     | bellone.sqlite | MainThread | Inserted local pump record pump_id=domesticPump1 dt=2026-12-21 10:00:00 uuid=b4e9f590-e49c-4b97-ab32-72f0b7d6d716
+2026-12-21 10:10:14 | INFO     | bellone.sqlite | MainThread | SQLite database initialized at C:\Users\user\AppData\Local\Temp\pytest-of-user\pytest-14\test_mysql_1062_duplicate_key_0\bellone.db
+2026-12-21 10:10:14 | DEBUG    | bellone.sqlite | MainThread | SQLite integrity quick_check passed (ok).
+2026-12-21 10:10:14 | INFO     | bellone.sqlite | MainThread | Inserted local pump record pump_id=domesticPump1 dt=2026-12-21 10:10:14 uuid=10399a60-355d-4a78-a3be-dde5e5e06b27
+2026-12-21 10:10:14 | INFO     | bellone.sqlite | MainThread | SQLite database initialized at C:\Users\user\AppData\Local\Temp\pytest-of-user\pytest-14\test_mysql_1146_missing_table_0\bellone.db
+2026-12-21 10:10:14 | DEBUG    | bellone.sqlite | MainThread | SQLite integrity quick_check passed (ok).
+2026-12-21 10:10:14 | INFO     | bellone.sqlite | MainThread | Inserted local pump record pump_id=pump0 dt=2026-12-21 10:10:14 uuid=3bb1e79d-35af-47ba-aca8-5f4eb9a293c9
+2026-12-21 10:10:14 | INFO     | bellone.sqlite | MainThread | Inserted local pump record pump_id=pump1 dt=2026-12-21 10:10:14 uuid=123aefe4-e0bf-4f62-a9bf-af42ef8b2dcb
+2026-12-21 10:10:14 | INFO     | bellone.sqlite | MainThread | Inserted local pump record pump_id=pump2 dt=2026-12-21 10:10:14 uuid=73adc4f8-47e9-40d7-a103-18961493ff8c

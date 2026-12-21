@@ -74,3 +74,30 @@
 2026-12-16 14:56:40 | INFO     | bellone.application | MainThread | Received signal 2; initiating graceful shutdown...
 2026-12-16 14:56:40 | INFO     | bellone.application | MainThread | NotificationWorker stopped.
 2026-12-16 14:56:40 | INFO     | bellone.application | MainThread | Bellone Screen 3 Edge Application stopped cleanly (exit_code=0).
+2026-12-17 14:55:09 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url ('PUT_BROKER_URL_HERE'). Set BELLONE_MQTT_HOST or update config.json.
+2026-12-17 14:55:09 | WARNING  | bellone.application | MainThread | Telegram module not available (No module named 'telegram_send_message'); Telegram alerts will be skipped.
+2026-12-17 14:56:46 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url ('PUT_BROKER_URL_HERE'). Set BELLONE_MQTT_HOST or update config.json.
+2026-12-17 14:56:47 | WARNING  | bellone.application | MainThread | Telegram module not available (No module named 'telegram_send_message'); Telegram alerts will be skipped.
+2026-12-17 14:57:40 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url ('PUT_BROKER_URL_HERE'). Set BELLONE_MQTT_HOST or update config.json.
+2026-12-17 14:57:40 | WARNING  | bellone.application | MainThread | Telegram module not available (No module named 'telegram_send_message'); Telegram alerts will be skipped.
+2026-12-17 15:20:22 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url ('PUT_BROKER_URL_HERE'). Set BELLONE_MQTT_HOST or update config.json.
+2026-12-17 15:20:23 | WARNING  | bellone.application | MainThread | Telegram module not available (No module named 'telegram_send_message'); Telegram alerts will be skipped.
+2026-12-17 15:21:31 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url ('PUT_BROKER_URL_HERE'). Set BELLONE_MQTT_HOST or update config.json.
+2026-12-17 15:22:06 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url ('PUT_BROKER_URL_HERE'). Set BELLONE_MQTT_HOST or update config.json.
+2026-12-17 15:22:07 | WARNING  | bellone.application | MainThread | Telegram module not available (No module named 'telegram_send_message'); Telegram alerts will be skipped.
+2026-12-17 15:41:05 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url ('PUT_BROKER_URL_HERE'). Set BELLONE_MQTT_HOST or update config.json.
+2026-12-17 15:41:06 | WARNING  | bellone.application | MainThread | Telegram module not available (No module named 'telegram_send_message'); Telegram alerts will be skipped.
+2026-12-17 15:41:20 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url ('PUT_BROKER_URL_HERE'). Set BELLONE_MQTT_HOST or update config.json.
+2026-12-17 15:41:20 | WARNING  | bellone.application | MainThread | Telegram module not available (No module named 'telegram_send_message'); Telegram alerts will be skipped.
+2026-12-21 10:07:29 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-21 10:07:29 | WARNING  | bellone.application | MainThread | config.json not found in ['C:\\Vishal\\config.json', 'C:\\Vishal\\bellone_s2_code\\config.json']. Using environment variables / defaults if available.
+2026-12-21 10:07:29 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url (''). Set BELLONE_MQTT_HOST or update config.json.
+2026-12-21 10:07:29 | WARNING  | bellone.application | MainThread | Telegram module not available (No module named 'telegram_send_message'); Telegram alerts will be skipped.
+2026-12-21 10:10:14 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-21 10:10:14 | WARNING  | bellone.application | MainThread | config.json not found in ['C:\\Vishal\\config.json', 'C:\\Vishal\\bellone_s2_code\\config.json']. Using environment variables / defaults if available.
+2026-12-21 10:10:14 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url (''). Set BELLONE_MQTT_HOST or update config.json.
+2026-12-21 10:10:14 | WARNING  | bellone.application | MainThread | Telegram module not available (No module named 'telegram_send_message'); Telegram alerts will be skipped.
+2026-12-21 10:10:14 | ERROR    | bellone.application | MainThread | Could not open lock file 'C:\Users\user\AppData\Local\Temp\pytest-of-user\pytest-14\test_single_instance_lock_hand0\bellone.lock': Permission denied
+2026-12-21 10:13:11 | ERROR    | bellone.application | MainThread | Failed to read config.json at C:\Vishal\config.json: [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
+2026-12-21 10:13:11 | WARNING  | bellone.application | MainThread | config.json not found in ['C:\\Vishal\\config.json', 'C:\\Vishal\\bellone_s2_code\\config.json']. Using environment variables / defaults if available.
+2026-12-21 10:13:11 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url (''). Set BELLONE_MQTT_HOST or update config.json.

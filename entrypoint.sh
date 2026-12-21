@@ -11,6 +11,17 @@ RETRY_DELAY="${BELLONE_INITIAL_RETRY_DELAY:-5}"
 RAPID_CRASH_COUNT=0
 CHILD_PID=""
 
+if [ -x "$APP_DIR/.venv/bin/python" ]; then
+    PYTHON_BIN="$APP_DIR/.venv/bin/python"
+elif command -v python3 >/dev/null 2>&1; then
+    PYTHON_BIN="python3"
+elif command -v python >/dev/null 2>&1; then
+    PYTHON_BIN="python"
+else
+    echo "ERROR: Python interpreter not found (.venv/bin/python, python3, or python)." >&2
+    exit 1
+fi
+
 log_msg() {
     TS="$(date '+%Y-%m-%d %H:%M:%S')"
     echo "[$TS] $1"
@@ -28,11 +39,11 @@ forward_signal() {
 
 trap forward_signal INT TERM
 
-log_msg "INFO: Bellone Linux supervisor started."
+log_msg "INFO: Bellone Linux supervisor started using Python='$PYTHON_BIN'."
 
 while true; do
     START_TS="$(date +%s)"
-    python main.py &
+    "$PYTHON_BIN" main.py &
     CHILD_PID=$!
     wait "$CHILD_PID"
     EXIT_CODE=$?

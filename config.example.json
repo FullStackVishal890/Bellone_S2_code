@@ -3,13 +3,21 @@
     "server_url": "your-mqtt-broker-host",
     "port": 8883,
     "user": "your-mqtt-username",
-    "pass": "your-mqtt-password"
+    "pass": "your-mqtt-password",
+    "tls": true
   },
   "database": {
     "host": "claypot-db-instance.ci3ywfy1btrn.ap-south-1.rds.amazonaws.com",
     "port": 3306,
     "user": "claypot_db_user",
     "password": "CHANGE_ME",
-    "database": "bellona_db"
+    "database": "bellona_db",
+    "pump_table": "bellona_water_pumps",
+    "sync_interval_seconds": 300
+  },
+  "plc": {
+    "skip_startup_check": false,
+    "local_ams_net_id": "",
+    "controller_ips": {}
   }
 }

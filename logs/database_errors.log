@@ -1,0 +1,2 @@
+2026-12-21 10:10:14 | ERROR    | bellone.database | MainThread | Invalid pump_table name ('bad_table; DROP TABLE x; --'); falling back to 'bellona_water_pumps'.
+2026-12-21 10:10:14 | CRITICAL | bellone.database | MainThread | Fatal MySQL schema/auth error syncing bellona_water_pumps: MySQL error 1146: Table 'bellona_db.bellone_s2_pump_test' doesn't exist. Stopping batch so remaining local rows are preserved.

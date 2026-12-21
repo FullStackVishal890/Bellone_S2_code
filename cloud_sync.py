@@ -13,10 +13,13 @@ Workflow per cycle:
     6. Periodically checkpoint SQLite WAL and prune old ALREADY-SYNCED rows
 """
 
+from datetime import datetime, timedelta
+import os
 import threading
 import time
 
 import database as cloud_db
+import gvl
 from local_sqlite import LocalSQLiteStore, get_sqlite_store
 from logger_config import get_logger
 
@@ -28,6 +31,27 @@ MAX_BATCHES_PER_CYCLE = 10
 MIN_BACKOFF_SECONDS = 30
 MAX_BACKOFF_SECONDS = 300
 MAINTENANCE_EVERY_N_CYCLES = 12  # ~1 hour when running every 5 minutes
+
+
+def get_configured_sync_interval() -> int:
+    """Read sync interval from env/config.json, defaulting safely to 300s (5 minutes)."""
+    cfg = gvl.config.get("database") if isinstance(gvl.config, dict) else {}
+    cfg = cfg if isinstance(cfg, dict) else {}
+    raw = os.environ.get("BELLONE_SYNC_INTERVAL_SECONDS") or cfg.get("sync_interval_seconds")
+    if raw in (None, ""):
+        return DEFAULT_SYNC_INTERVAL_SECONDS
+    try:
+        val = int(raw)
+        if val >= 10:
+            return val
+        sync_log.warning(
+            f"Configured sync_interval_seconds={val} is too low (<10s); using {DEFAULT_SYNC_INTERVAL_SECONDS}s."
+        )
+    except (TypeError, ValueError):
+        sync_log.error(
+            f"Invalid sync_interval_seconds={raw!r}; using {DEFAULT_SYNC_INTERVAL_SECONDS}s."
+        )
+    return DEFAULT_SYNC_INTERVAL_SECONDS
 
 
 class CloudSyncService:
@@ -125,27 +149,42 @@ class CloudSyncService:
         """
         self._cycle_count += 1
         start_ts = time.monotonic()
+        started_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         pending_before = self.store.get_pending_counts()
         total_pending_before = sum(pending_before.values())
+        target_pump_table = cloud_db.get_pump_table_name()
 
         summary = {
             "cycle": self._cycle_count,
+            "started_at": started_at,
+            "finished_at": started_at,
+            "next_sync_at": None,
+            "target_pump_table": target_pump_table,
             "pending_before": total_pending_before,
+            "pending_after": total_pending_before,
             "uploaded": 0,
             "failed": 0,
             "cloud_healthy": True,
         }
 
         if total_pending_before == 0:
+            finished_at = datetime.now()
+            next_sync_at = finished_at + timedelta(seconds=self.sync_interval_seconds)
+            summary["finished_at"] = finished_at.strftime("%Y-%m-%d %H:%M:%S")
+            summary["next_sync_at"] = next_sync_at.strftime("%Y-%m-%d %H:%M:%S")
+            summary["pending_after"] = 0
             sync_log.info(
-                f"Sync cycle #{self._cycle_count}: 0 pending records; skipping cloud connection."
+                f"Sync cycle #{self._cycle_count} at {started_at}: 0 pending records; "
+                f"skipping cloud connection. Next sync at {summary['next_sync_at']} "
+                f"(interval={self.sync_interval_seconds}s, target_pump_table={target_pump_table})."
             )
             self._consecutive_failures = 0
             self._maybe_run_maintenance()
             return summary
 
         sync_log.info(
-            f"Sync cycle #{self._cycle_count} started. Pending records: {pending_before}"
+            f"Sync cycle #{self._cycle_count} started at {started_at} "
+            f"(target_pump_table={target_pump_table}). Pending records: {pending_before}"
         )
 
         sync_targets = [
@@ -157,30 +196,47 @@ class CloudSyncService:
         for local_table, upload_fn in sync_targets:
             if self.stop_event.is_set():
                 break
-            uploaded, failed, healthy = self._sync_table(local_table, upload_fn)
-            summary["uploaded"] += uploaded
-            summary["failed"] += failed
-            if not healthy:
+            try:
+                uploaded, failed, healthy = self._sync_table(local_table, upload_fn)
+                summary["uploaded"] += uploaded
+                summary["failed"] += failed
+                if not healthy:
+                    summary["cloud_healthy"] = False
+                    break
+            except Exception as exc:
+                summary["failed"] += 1
                 summary["cloud_healthy"] = False
-                break
+                sync_log.error(
+                    f"Unexpected error syncing table '{local_table}' in cycle #{self._cycle_count}: {exc}",
+                    exc_info=True,
+                )
 
         elapsed = time.monotonic() - start_ts
         pending_after = self.store.get_pending_counts()
+        finished_at = datetime.now()
+        summary["finished_at"] = finished_at.strftime("%Y-%m-%d %H:%M:%S")
         summary["pending_after"] = sum(pending_after.values())
 
         if summary["cloud_healthy"] and summary["failed"] == 0:
             self._consecutive_failures = 0
+            next_sync_at = finished_at + timedelta(seconds=self.sync_interval_seconds)
+            summary["next_sync_at"] = next_sync_at.strftime("%Y-%m-%d %H:%M:%S")
             sync_log.info(
-                f"Sync cycle #{self._cycle_count} completed in {elapsed:.2f}s: "
-                f"uploaded={summary['uploaded']}, remaining_pending={summary['pending_after']}."
+                f"Sync cycle #{self._cycle_count} completed at {summary['finished_at']} in {elapsed:.2f}s: "
+                f"uploaded={summary['uploaded']}, remaining_pending={summary['pending_after']}, "
+                f"next_sync_at={summary['next_sync_at']}."
             )
         else:
             self._consecutive_failures += 1
+            next_wait = self._compute_next_wait(summary, log_retry=False)
+            next_sync_at = finished_at + timedelta(seconds=next_wait)
+            summary["next_sync_at"] = next_sync_at.strftime("%Y-%m-%d %H:%M:%S")
             sync_log.warning(
-                f"Sync cycle #{self._cycle_count} finished with issues in {elapsed:.2f}s: "
-                f"uploaded={summary['uploaded']}, failed={summary['failed']}, "
+                f"Sync cycle #{self._cycle_count} finished with issues at {summary['finished_at']} "
+                f"in {elapsed:.2f}s: uploaded={summary['uploaded']}, failed={summary['failed']}, "
                 f"remaining_pending={summary['pending_after']}, "
-                f"consecutive_failures={self._consecutive_failures}."
+                f"consecutive_failures={self._consecutive_failures}, "
+                f"next_sync_at={summary['next_sync_at']}."
             )
 
         self._maybe_run_maintenance()
@@ -191,7 +247,7 @@ class CloudSyncService:
             self.store.cleanup_old_synced_records()
             self.store.run_wal_checkpoint()
 
-    def _compute_next_wait(self, cycle_summary: dict) -> float:
+    def _compute_next_wait(self, cycle_summary: dict, log_retry: bool = True) -> float:
         if cycle_summary.get("cloud_healthy", True):
             return float(self.sync_interval_seconds)
 
@@ -200,9 +256,10 @@ class CloudSyncService:
             MAX_BACKOFF_SECONDS,
             MIN_BACKOFF_SECONDS * (2 ** max(0, self._consecutive_failures - 1)),
         )
-        sync_log.info(
-            f"Retrying cloud sync in {backoff}s (failure streak={self._consecutive_failures})."
-        )
+        if log_retry:
+            sync_log.info(
+                f"Retrying cloud sync in {backoff}s (failure streak={self._consecutive_failures})."
+            )
         return float(backoff)
 
     def _run_loop(self) -> None:

@@ -54,6 +54,7 @@ class LocalSQLiteStore:
         self.db_path = db_path
         self.retention_days = retention_days
         self._lock = _WRITE_LOCK
+        self._schema_ready = False
         self.initialize_database()
 
     def _ensure_parent_dir(self) -> None:
@@ -227,12 +228,18 @@ class LocalSQLiteStore:
             return True
 
         ok = bool(self._execute_write("initialize_database", _init_schema))
+        self._schema_ready = ok
         if ok:
             if self.db_path not in _INITIALIZED_PATHS:
                 _INITIALIZED_PATHS.add(self.db_path)
                 sqlite_log.info(f"SQLite database initialized at {self.db_path}")
             self.check_integrity()
         return ok
+
+    def _ensure_schema(self) -> bool:
+        if self._schema_ready:
+            return True
+        return self.initialize_database()
 
     def check_integrity(self) -> bool:
         """Run SQLite quick_check to detect corruption early (e.g. after power loss)."""
@@ -316,6 +323,8 @@ class LocalSQLiteStore:
         now = _now_str()
         record_dt = dt or now
         record_uuid = str(uuid.uuid4())
+        if not self._ensure_schema():
+            return None
 
         def _insert(conn: sqlite3.Connection) -> str:
             conn.execute(
@@ -358,6 +367,8 @@ class LocalSQLiteStore:
         dttm_str = current_time.strftime("%Y-%m-%d %H:%M:%S")
         now = _now_str()
         record_uuid = str(uuid.uuid4())
+        if not self._ensure_schema():
+            return None
 
         def _insert(conn: sqlite3.Connection) -> str:
             conn.execute(
@@ -400,6 +411,8 @@ class LocalSQLiteStore:
         now = _now_str()
         record_dt = dt or now
         record_uuid = str(uuid.uuid4())
+        if not self._ensure_schema():
+            return None
 
         def _insert(conn: sqlite3.Connection) -> str:
             conn.execute(

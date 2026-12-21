@@ -43,13 +43,14 @@ class SensitiveDataFilter(logging.Filter):
     """Redact accidental passwords/secrets from log messages."""
 
     _PATTERN = re.compile(
-        r"(?i)(password|passwd|pwd|authkey|token|secret)\s*([:=])\s*([^\s,;'\"]+)"
+        r"(?i)([\"']?(?:password|passwd|pwd|pass|authkey|token|secret)[\"']?\s*[:=]\s*)"
+        r"([\"']?)([^\s,;'\"}]+)\2"
     )
 
     def filter(self, record: logging.LogRecord) -> bool:
         try:
             msg = str(record.getMessage())
-            sanitized = self._PATTERN.sub(r"\1\2***REDACTED***", msg)
+            sanitized = self._PATTERN.sub(r"\1\2***REDACTED***\2", msg)
             if sanitized != msg:
                 record.msg = sanitized
                 record.args = ()
@@ -98,8 +99,12 @@ class RepeatedErrorFilter(logging.Filter):
             return True
 
 
-def _safe_makedirs(path: str) -> None:
-    os.makedirs(path, exist_ok=True)
+def _safe_makedirs(path: str) -> bool:
+    try:
+        os.makedirs(path, exist_ok=True)
+        return True
+    except OSError:
+        return False
 
 
 def _create_rotating_handler(
@@ -108,19 +113,23 @@ def _create_rotating_handler(
     formatter: logging.Formatter,
     max_bytes: int = DEFAULT_MAX_BYTES,
     backup_count: int = DEFAULT_BACKUP_COUNT,
-) -> RotatingFileHandler:
+) -> RotatingFileHandler | None:
     filepath = os.path.join(LOGS_DIR, filename)
-    handler = RotatingFileHandler(
-        filepath,
-        maxBytes=max_bytes,
-        backupCount=backup_count,
-        encoding="utf-8",
-        delay=True,
-    )
-    handler.setLevel(level)
-    handler.setFormatter(formatter)
-    handler.addFilter(SensitiveDataFilter())
-    return handler
+    try:
+        handler = RotatingFileHandler(
+            filepath,
+            maxBytes=max_bytes,
+            backupCount=backup_count,
+            encoding="utf-8",
+            delay=True,
+        )
+        handler.setLevel(level)
+        handler.setFormatter(formatter)
+        handler.addFilter(SensitiveDataFilter())
+        return handler
+    except OSError as exc:
+        print(f"[logger_config] Could not initialize log handler for {filepath}: {exc}", file=sys.stderr)
+        return None
 
 
 def setup_logging(
@@ -140,7 +149,8 @@ def setup_logging(
         elif _INITIALIZED:
             return
 
-        _safe_makedirs(LOGS_DIR)
+        if not _safe_makedirs(LOGS_DIR):
+            print(f"[logger_config] Warning: could not create logs dir '{LOGS_DIR}'; continuing with console logging.", file=sys.stderr)
         formatter = logging.Formatter(LOG_FORMAT, datefmt=DATE_FORMAT)
 
         # Shared error handler captures ERROR and CRITICAL from every bellone.* logger
@@ -171,7 +181,7 @@ def setup_logging(
             "bellone.unexpected": ("unexpected_errors.log", None),
         }
 
-        component_handlers: dict[str, RotatingFileHandler] = {}
+        component_handlers: dict[str, RotatingFileHandler | None] = {}
 
         for logger_name, (log_filename, subsystem_err_handler) in component_map.items():
             logger = logging.getLogger(logger_name)
@@ -192,17 +202,20 @@ def setup_logging(
                 logger.removeHandler(existing)
 
             if logger_name == "bellone.unexpected":
-                logger.addHandler(unexpected_error_handler)
+                if unexpected_error_handler is not None:
+                    logger.addHandler(unexpected_error_handler)
             else:
                 if log_filename not in component_handlers:
                     component_handlers[log_filename] = _create_rotating_handler(
                         log_filename, file_level, formatter
                     )
-                logger.addHandler(component_handlers[log_filename])
+                if component_handlers[log_filename] is not None:
+                    logger.addHandler(component_handlers[log_filename])
                 if subsystem_err_handler is not None:
                     logger.addHandler(subsystem_err_handler)
 
-            logger.addHandler(error_handler)
+            if error_handler is not None:
+                logger.addHandler(error_handler)
             logger.addHandler(console_handler)
 
         _INITIALIZED = True

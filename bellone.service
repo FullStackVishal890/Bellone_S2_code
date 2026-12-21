@@ -2,6 +2,8 @@
 Description=Bellone Screen 3 Edge / Cloud Pump Monitoring Service
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
 
 [Service]
 Type=simple
@@ -10,8 +12,7 @@ WorkingDirectory=/opt/bellone_s2_code
 ExecStart=/opt/bellone_s2_code/.venv/bin/python /opt/bellone_s2_code/main.py
 Restart=on-failure
 RestartSec=10
-StartLimitIntervalSec=300
-StartLimitBurst=5
+RestartPreventExitStatus=3
 TimeoutStopSec=25
 KillSignal=SIGTERM
 StandardOutput=append:/opt/bellone_s2_code/logs/launcher.log

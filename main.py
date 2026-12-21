@@ -250,7 +250,9 @@ def _notify_trip_event(
             elif "flush" in name_lower:
                 blu_app_response = ws.sendBluAlertforFlushing(description)
             if isinstance(blu_app_response, dict):
-                ticket_id = blu_app_response.get("data", {}).get("id", "N/A")
+                data_obj = blu_app_response.get("data")
+                if isinstance(data_obj, dict):
+                    ticket_id = data_obj.get("id", "N/A")
         except Exception as exc:
             app_log.error(f"Error calling Blu App for '{item_name}': {exc}", exc_info=True)
 
@@ -333,9 +335,13 @@ class SingleInstanceLock:
         self._fp = None
 
     def acquire(self) -> bool:
-        parent = os.path.dirname(os.path.abspath(self.lock_path))
-        os.makedirs(parent, exist_ok=True)
-        fp = open(self.lock_path, "a+", encoding="utf-8")
+        try:
+            parent = os.path.dirname(os.path.abspath(self.lock_path))
+            os.makedirs(parent, exist_ok=True)
+            fp = open(self.lock_path, "a+", encoding="utf-8")
+        except OSError as exc:
+            app_log.error(f"Could not open lock file '{self.lock_path}': {exc}")
+            return False
         try:
             if os.name == "nt":
                 import msvcrt
@@ -688,11 +694,10 @@ def data_retrieval_repeater(
 
                         data_sendable["data"] = mqtt_obj
 
-                        if has_trip_changed:
+                        if has_trip_changed or has_run_changed:
                             sqlite_store.insert_pump_record(item_table_data)
 
                         if has_run_changed:
-                            sqlite_store.insert_pump_record(item_table_data)
                             actual_status = item_table_data.get("actual_status")
                             pump_name = item_table_data["name"]
                             if actual_status:
@@ -711,7 +716,7 @@ def data_retrieval_repeater(
                 # Hourly snapshot at minute :30 saved locally in SQLite;
                 # background CloudSyncService uploads pending rows every 5 minutes.
                 if dt.minute == 30:
-                    if not db_written:
+                    if not db_written and mqtt_obj["items"]:
                         app_log.info("Minute :30 reached; storing hourly pump/diesel snapshot to SQLite.")
                         for pumps in mqtt_obj["items"]:
                             if pumps.get("item_id") == "dieselPumpFuel":
@@ -812,7 +817,7 @@ def main() -> int:
         notifier = NotificationWorker()
         sync_service = cloud_sync.CloudSyncService(
             sqlite_store=sqlite_store,
-            sync_interval_seconds=cloud_sync.DEFAULT_SYNC_INTERVAL_SECONDS,
+            sync_interval_seconds=cloud_sync.get_configured_sync_interval(),
         )
 
         notifier.start()
@@ -860,6 +865,7 @@ def main() -> int:
             except Exception as exc:
                 app_log.error(f"Error during shutdown cleanup ({label}): {exc}", exc_info=True)
         app_log.info(f"Bellone Screen 3 Edge Application stopped cleanly (exit_code={exit_code}).")
+        _flush_all_logs()
 
     return exit_code
 
