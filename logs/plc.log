@@ -127,3 +127,33 @@ Traceback (most recent call last):
     raise RuntimeError("Failed to open port on AMS router.")
 RuntimeError: Failed to open port on AMS router.
 2026-12-16 14:56:32 | INFO     | bellone.plc | MainThread | Retrying PLC controller availability check in 10s...
+2026-12-21 14:31:39 | INFO     | bellone.plc | MainThread | Checking controller availability for Net IDs ['5.103.234.244.1.1', '5.132.94.203.1.1', '5.140.131.40.1.1', '5.103.234.128.1.1'] on port 851.
+2026-12-21 14:31:39 | INFO     | bellone.plc | MainThread | Trying to connect to Bellone controller 5.103.234.244.1.1, port:851
+2026-12-21 14:31:39 | ERROR    | bellone.plc | MainThread | Unable to connect to controller 5.103.234.244.1.1: Failed to open port on AMS router.
+Traceback (most recent call last):
+  File "C:\Vishal\bellone_s2_code\plc.py", line 194, in check_controller_availability
+    test_conn.open()
+    ~~~~~~~~~~~~~~^^
+  File "C:\Users\user\AppData\Roaming\Python\Python314\site-packages\pyads\connection.py", line 196, in open
+    self._port = adsPortOpenEx()
+                 ~~~~~~~~~~~~~^^
+  File "C:\Users\user\AppData\Roaming\Python\Python314\site-packages\pyads\pyads_ex.py", line 436, in adsPortOpenEx
+    raise RuntimeError("Failed to open port on AMS router.")
+RuntimeError: Failed to open port on AMS router.
+2026-12-21 14:31:39 | INFO     | bellone.plc | MainThread | Retrying PLC controller availability check in 10s...
+2026-12-21 14:31:49 | INFO     | bellone.plc | MainThread | Trying to connect to Bellone controller 5.103.234.244.1.1, port:851
+2026-12-21 14:31:49 | INFO     | bellone.plc | MainThread | Retrying PLC controller availability check in 15s...
+2026-12-21 14:34:03 | INFO     | bellone.plc | MainThread | Checking controller availability for Net IDs ['5.103.234.244.1.1', '5.132.94.203.1.1', '5.140.131.40.1.1', '5.103.234.128.1.1'] on port 851.
+2026-12-21 14:34:03 | INFO     | bellone.plc | MainThread | Trying to connect to Bellone controller 5.103.234.244.1.1, port:851
+2026-12-21 14:34:03 | ERROR    | bellone.plc | MainThread | Unable to connect to controller 5.103.234.244.1.1: Failed to open port on AMS router.
+Traceback (most recent call last):
+  File "C:\Vishal\bellone_s2_code\plc.py", line 194, in check_controller_availability
+    test_conn.open()
+    ~~~~~~~~~~~~~~^^
+  File "C:\Users\user\AppData\Roaming\Python\Python314\site-packages\pyads\connection.py", line 196, in open
+    self._port = adsPortOpenEx()
+                 ~~~~~~~~~~~~~^^
+  File "C:\Users\user\AppData\Roaming\Python\Python314\site-packages\pyads\pyads_ex.py", line 436, in adsPortOpenEx
+    raise RuntimeError("Failed to open port on AMS router.")
+RuntimeError: Failed to open port on AMS router.
+2026-12-21 14:34:03 | INFO     | bellone.plc | MainThread | Retrying PLC controller availability check in 10s...

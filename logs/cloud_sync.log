@@ -19,3 +19,8 @@
 2026-12-21 10:17:15 | WARNING  | bellone.database | MainThread | Cloud database configuration is missing or still uses placeholder credentials.
 2026-12-21 14:22:12 | WARNING  | bellone.database | MainThread | Cloud database configuration is missing or still uses placeholder credentials.
 2026-12-21 14:22:14 | WARNING  | bellone.database | MainThread | Cloud database configuration is missing or still uses placeholder credentials.
+2026-12-21 14:31:39 | INFO     | bellone.cloud_sync | MainThread | CloudSyncWorker started (interval=300s, batch_size=100, TEST_MODE=True, targets={'pump': 'bellone_s2_pump_test', 'diesel': 'bellone_s2_diesel_test', 'alert': 'bellone_s2_alerts_test'}).
+2026-12-21 14:31:44 | INFO     | bellone.cloud_sync | CloudSyncWorker | Sync cycle #1 at 2026-12-21 14:31:44: 0 pending records; skipping cloud connection. Next sync at 2026-12-21 14:36:44 (interval=300s, target_pump_table=bellone_s2_pump_test).
+2026-12-21 14:32:12 | WARNING  | bellone.database | MainThread | Cloud database configuration is missing or still uses placeholder credentials.
+2026-12-21 14:34:03 | INFO     | bellone.cloud_sync | MainThread | CloudSyncWorker started (interval=300s, batch_size=100, TEST_MODE=True, targets={'pump': 'bellone_s2_pump_test', 'diesel': 'bellone_s2_diesel_test', 'alert': 'bellone_s2_alerts_test'}).
+2026-12-21 14:34:08 | INFO     | bellone.cloud_sync | CloudSyncWorker | Sync cycle #1 at 2026-12-21 14:34:08: 0 pending records; skipping cloud connection. Next sync at 2026-12-21 14:39:08 (interval=300s, target_pump_table=bellone_s2_pump_test).

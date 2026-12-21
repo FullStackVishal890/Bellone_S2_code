@@ -26,6 +26,7 @@ import time
 import pyads
 
 import cloud_sync
+import database
 import gvl
 import local_sqlite
 from logger_config import get_logger, install_global_exception_hooks, setup_logging
@@ -809,12 +810,24 @@ def main() -> int:
 
     try:
         sqlite_store = local_sqlite.get_sqlite_store()
-        app_log.info(
-            f"Config loaded from {gvl.CONFIG_JSON_PATH}; SQLite={sqlite_store.db_path}; "
-            f"TEST_MODE={database.is_test_mode()}; target_tables={database.get_target_tables()}"
-        )
+        test_mode = database.is_test_mode()
+        targets = database.get_target_tables()
         pending_at_start = sqlite_store.get_pending_counts()
-        app_log.info(f"Pending local SQLite records at startup: {pending_at_start}")
+        mode_label = "TEST MODE (test tables only)" if test_mode else "PRODUCTION"
+
+        app_log.info(f"Mode        : {mode_label} (TEST_MODE={test_mode})")
+        app_log.info(f"Config      : {gvl.CONFIG_JSON_PATH}")
+        app_log.info(f"Local DB    : {sqlite_store.db_path}")
+        app_log.info(
+            f"Pending     : pump={pending_at_start.get('pump_records', 0)}  "
+            f"diesel={pending_at_start.get('diesel_fuel_records', 0)}  "
+            f"alert={pending_at_start.get('alert_records', 0)}"
+        )
+        app_log.info(
+            f"Target Tbls : pump={targets.get('pump')}  "
+            f"diesel={targets.get('diesel')}  "
+            f"alert={targets.get('alert')}"
+        )
 
         plc.configure_local_ams()
         plc_manager = plc.PLCConnectionManager(port=gvl.controller_port)

@@ -28,3 +28,7 @@
 2026-12-21 10:10:14 | INFO     | bellone.sqlite | MainThread | Inserted local pump record pump_id=pump2 dt=2026-12-21 10:10:14 uuid=73adc4f8-47e9-40d7-a103-18961493ff8c
 2026-12-21 14:22:12 | INFO     | bellone.sqlite | MainThread | SQLite database initialized at C:\Vishal\bellone_s2_code\local_database/bellone_test.db
 2026-12-21 14:22:12 | DEBUG    | bellone.sqlite | MainThread | SQLite integrity quick_check passed (ok).
+2026-12-21 14:31:39 | INFO     | bellone.sqlite | MainThread | SQLite database initialized at C:\Vishal\bellone_s2_code\local_database/bellone_test.db
+2026-12-21 14:31:39 | DEBUG    | bellone.sqlite | MainThread | SQLite integrity quick_check passed (ok).
+2026-12-21 14:34:03 | INFO     | bellone.sqlite | MainThread | SQLite database initialized at C:\Vishal\bellone_s2_code\local_database/bellone_test.db
+2026-12-21 14:34:03 | DEBUG    | bellone.sqlite | MainThread | SQLite integrity quick_check passed (ok).

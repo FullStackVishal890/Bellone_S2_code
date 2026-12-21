@@ -110,3 +110,25 @@
 2026-12-21 14:22:12 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url ('your-mqtt-broker-host'). Set BELLONE_MQTT_HOST or update config.json.
 2026-12-21 14:22:14 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url ('your-mqtt-broker-host'). Set BELLONE_MQTT_HOST or update config.json.
 2026-12-21 14:22:19 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url ('your-mqtt-broker-host'). Set BELLONE_MQTT_HOST or update config.json.
+2026-12-21 14:31:38 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url ('your-mqtt-broker-host'). Set BELLONE_MQTT_HOST or update config.json.
+2026-12-21 14:31:39 | WARNING  | bellone.application | MainThread | Telegram module not available (No module named 'telegram_send_message'); Telegram alerts will be skipped.
+2026-12-21 14:31:39 | INFO     | bellone.application | MainThread | ====================================================
+2026-12-21 14:31:39 | INFO     | bellone.application | MainThread | Bellone Screen 3 Edge Application starting...
+2026-12-21 14:31:39 | INFO     | bellone.application | MainThread | ====================================================
+2026-12-21 14:31:39 | INFO     | bellone.application | MainThread | Config loaded from C:\Vishal\bellone_s2_code\config.json; SQLite=C:\Vishal\bellone_s2_code\local_database/bellone_test.db; TEST_MODE=True; target_tables={'pump': 'bellone_s2_pump_test', 'diesel': 'bellone_s2_diesel_test', 'alert': 'bellone_s2_alerts_test'}
+2026-12-21 14:31:39 | INFO     | bellone.application | MainThread | Pending local SQLite records at startup: {'pump_records': 0, 'diesel_fuel_records': 0, 'alert_records': 0}
+2026-12-21 14:31:39 | INFO     | bellone.application | MainThread | NotificationWorker started.
+2026-12-21 14:32:03 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url ('your-mqtt-broker-host'). Set BELLONE_MQTT_HOST or update config.json.
+2026-12-21 14:32:12 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url ('your-mqtt-broker-host'). Set BELLONE_MQTT_HOST or update config.json.
+2026-12-21 14:32:17 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url ('your-mqtt-broker-host'). Set BELLONE_MQTT_HOST or update config.json.
+2026-12-21 14:34:03 | WARNING  | bellone.application | MainThread | MQTT configuration is incomplete or uses a placeholder server_url ('your-mqtt-broker-host'). Set BELLONE_MQTT_HOST or update config.json.
+2026-12-21 14:34:03 | WARNING  | bellone.application | MainThread | Telegram module not available (No module named 'telegram_send_message'); Telegram alerts will be skipped.
+2026-12-21 14:34:03 | INFO     | bellone.application | MainThread | ====================================================
+2026-12-21 14:34:03 | INFO     | bellone.application | MainThread | Bellone Screen 3 Edge Application starting...
+2026-12-21 14:34:03 | INFO     | bellone.application | MainThread | ====================================================
+2026-12-21 14:34:03 | INFO     | bellone.application | MainThread | Mode        : TEST MODE (test tables only) (TEST_MODE=True)
+2026-12-21 14:34:03 | INFO     | bellone.application | MainThread | Config      : C:\Vishal\bellone_s2_code\config.json
+2026-12-21 14:34:03 | INFO     | bellone.application | MainThread | Local DB    : C:\Vishal\bellone_s2_code\local_database/bellone_test.db
+2026-12-21 14:34:03 | INFO     | bellone.application | MainThread | Pending     : pump=0  diesel=0  alert=0
+2026-12-21 14:34:03 | INFO     | bellone.application | MainThread | Target Tbls : pump=bellone_s2_pump_test  diesel=bellone_s2_diesel_test  alert=bellone_s2_alerts_test
+2026-12-21 14:34:03 | INFO     | bellone.application | MainThread | NotificationWorker started.

@@ -32,8 +32,78 @@ DEFAULT_BACKUP_COUNT = 5
 
 LOG_FORMAT = "%(asctime)s | %(levelname)-8s | %(name)s | %(threadName)s | %(message)s"
 DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
+CONSOLE_DATE_FORMAT = "%H:%M:%S"
 
 DEFAULT_DEDUP_SECONDS = float(os.environ.get("BELLONE_LOG_DEDUP_SECONDS", "60"))
+
+_COMPONENT_LABELS = {
+    "bellone.application": "APP   ",
+    "bellone.plc": "PLC   ",
+    "bellone.mqtt": "MQTT  ",
+    "bellone.sqlite": "SQLITE",
+    "bellone.cloud_sync": "SYNC  ",
+    "bellone.database": "DB    ",
+    "bellone.unexpected": "CRASH ",
+}
+
+
+def _supports_color(stream=None) -> bool:
+    """Return True if the target stream is a TTY and ANSI colors are supported."""
+    if os.environ.get("NO_COLOR"):
+        return False
+    target = stream or sys.stderr
+    if not hasattr(target, "isatty") or not target.isatty():
+        return False
+    if os.name == "nt":
+        try:
+            import ctypes
+
+            kernel32 = ctypes.windll.kernel32
+            # STD_ERROR_HANDLE = -12, ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
+            handle = kernel32.GetStdHandle(-12)
+            mode = ctypes.c_uint32()
+            if kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+                kernel32.SetConsoleMode(handle, mode.value | 0x0004)
+                return True
+        except Exception:
+            return bool(os.environ.get("WT_SESSION") or os.environ.get("TERM"))
+    return True
+
+
+class ConsoleFormatter(logging.Formatter):
+    """Compact, color-coded terminal formatter (full tracebacks stay in logs/*.log)."""
+
+    _RESET = "\033[0m"
+    _DIM = "\033[2m"
+    _CYAN = "\033[36m"
+    _LEVEL_STYLES = {
+        logging.DEBUG: ("\033[90m", "DBG "),
+        logging.INFO: ("\033[32m", "INFO"),
+        logging.WARNING: ("\033[33m", "WARN"),
+        logging.ERROR: ("\033[31m", "ERR "),
+        logging.CRITICAL: ("\033[1;31m", "CRIT"),
+    }
+
+    def __init__(self, use_color: bool = False):
+        super().__init__(datefmt=CONSOLE_DATE_FORMAT)
+        self.use_color = use_color
+
+    def format(self, record: logging.LogRecord) -> str:
+        ts = self.formatTime(record, self.datefmt)
+        comp = _COMPONENT_LABELS.get(record.name, record.name.replace("bellone.", "")[:6].ljust(6))
+        color, lvl = self._LEVEL_STYLES.get(record.levelno, ("", record.levelname[:4].ljust(4)))
+        msg = record.getMessage()
+        if record.exc_info:
+            msg = f"{msg} (see logs/error.log)"
+
+        if self.use_color:
+            return (
+                f"{self._DIM}{ts}{self._RESET} "
+                f"{color}{lvl}{self._RESET} "
+                f"{self._CYAN}[{comp}]{self._RESET} "
+                f"{msg}"
+            )
+        return f"{ts} | {lvl} | [{comp}] | {msg}"
 
 _INIT_LOCK = threading.Lock()
 _INITIALIZED = False
@@ -165,10 +235,10 @@ def setup_logging(
             "unexpected_errors.log", logging.ERROR, formatter
         )
 
-        # Console handler for operator visibility
+        # Console handler for operator visibility (compact + colorized when TTY)
         console_handler = logging.StreamHandler()
         console_handler.setLevel(console_level)
-        console_handler.setFormatter(formatter)
+        console_handler.setFormatter(ConsoleFormatter(use_color=_supports_color(console_handler.stream)))
         console_handler.addFilter(SensitiveDataFilter())
 
         component_map = {
